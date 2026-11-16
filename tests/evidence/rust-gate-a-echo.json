@@ -1,0 +1,22 @@
+{
+  "ackContainsTarget": true,
+  "appToolsBundleVersion": "26.1106.51428",
+  "baselineRolloutOrdinal": 136,
+  "elapsedMs": 5000,
+  "expectedFinalText": "DISCODEX_RUST_PONG_f6e16e16ecb6",
+  "finalAnswerMatches": true,
+  "finalItemId": "msg_09b4e176cb791e95016af736c6d12887d0be91dfa2b58c2eac",
+  "inputItemId": "fco_01a1d5ad-e6ba-7fb3-ab44-4e6f4f6179f8",
+  "mode": "rust_native_pipe_echo",
+  "nativeReadMatchesHistory": true,
+  "observedFinalText": "DISCODEX_RUST_PONG_f6e16e16ecb6",
+  "observedInputKind": "functionCallOutput",
+  "passed": true,
+  "recordedAtUnixMs": 1794586310635,
+  "spawnsNodePythonCliOrAppServer": false,
+  "targetCwd": "C:/Users/Moon/Documents/Codex/2026-11-13/discodex-bridge-test",
+  "targetHostId": "local",
+  "targetThreadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2",
+  "turnId": "01a1d5ad-e6b8-7f81-aa44-0285aca51bfc",
+  "turnStatus": "completed"
+}

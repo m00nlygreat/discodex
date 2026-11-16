@@ -1,0 +1,7 @@
+/target/
+/discodex.toml
+/data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+

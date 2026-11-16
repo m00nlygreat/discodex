@@ -1,0 +1,16 @@
+{
+  "appToolsBundleVersion": "26.1106.51428",
+  "callerIdleObserved": true,
+  "elapsedMs": 9258,
+  "freshEchoRequested": true,
+  "lastStatus": "completed",
+  "messageSent": false,
+  "mode": "rust_read_only_history_wait_idle",
+  "passed": true,
+  "pollIntervalMs": 10,
+  "recordedAtUnixMs": 1794599810742,
+  "statusReadErrors": 0,
+  "statusReads": 550,
+  "statusSource": "thread_history_1.sqlite",
+  "waitTimeoutSeconds": 900
+}

@@ -1,0 +1,21 @@
+{
+  "appToolsBundleVersion": "26.1106.51428",
+  "callerIdleObserved": true,
+  "elapsedMs": 144372,
+  "expectedFinalText": "DISCODEX_RUST_AFTER_TURN_0c4cb085a1eb",
+  "finalItemId": "msg_09b4e176cb791e95016af73eed0cc887d0b4c85cff7545eb25",
+  "inputItemId": "fco_01a1d5cd-c2ef-7923-9563-573682966ed1",
+  "messageSent": true,
+  "mode": "rust_native_pipe_after_turn",
+  "nativeReadMatchesHistory": true,
+  "observedFinalText": "DISCODEX_RUST_AFTER_TURN_0c4cb085a1eb",
+  "passed": true,
+  "pipeReopenedAfterIdle": true,
+  "reconnectAttempts": 0,
+  "recordedAtUnixMs": 1794588396666,
+  "spawnsNodePythonCliOrAppServer": false,
+  "targetHostId": "local",
+  "targetThreadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2",
+  "turnId": "01a1d5cd-c2ee-7722-9292-c1b3d2480e55",
+  "turnStatus": "completed"
+}

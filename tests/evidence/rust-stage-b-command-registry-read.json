@@ -1,0 +1,13 @@
+{
+  "date": "2026-11-14",
+  "purpose": "read-only diagnosis of commands left from earlier Discodex versions",
+  "botIdentityEndpoint": "success",
+  "globalApplicationCommandList": "failed",
+  "httpStatus": 403,
+  "discordErrorCode": 40333,
+  "discordErrorMessage": "internal network error",
+  "guildCommandList": "not attempted after global command list failed",
+  "registryMutationPerformed": false,
+  "tokensAndDiscordIdsRecorded": false,
+  "nextStep": "inspect the Discord slash command picker and note command and app names"
+}

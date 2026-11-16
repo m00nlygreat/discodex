@@ -1,0 +1,20 @@
+{
+  "date": "2026-11-14",
+  "change": "user-confirmed Discord /file attachment round trip",
+  "target": "x86_64-pc-windows-msvc",
+  "syntheticProjectRelativePath": "target/discodex-stage-d-result.txt",
+  "expectedContent": "DISCODEX-RESULT-OK",
+  "localSyntheticFileContentRead": "DISCODEX-RESULT-OK",
+  "discordAttachmentContentUserConfirmed": true,
+  "confirmationSource": "user report in conversation",
+  "candidateRunConfirmation": {
+    "candidateBinary": "target/candidate/x86_64-pc-windows-msvc/release/discodex.exe",
+    "candidateProcessId": 2492,
+    "candidateBinarySha256": "7A43382C20A85FAD16983993C3BE48A6E1BF6263CC2184C770EF15C8D79DFA3F",
+    "attachmentContentUserConfirmed": true,
+    "confirmationSource": "user reported /file validation after candidate startup"
+  },
+  "messageIdsOrDiscordIdsRecorded": false,
+  "secretsRecorded": false,
+  "independentDiscordApiObservation": false
+}

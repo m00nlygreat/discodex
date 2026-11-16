@@ -1,0 +1,39 @@
+{
+  "startedAtUtc": "2026-11-13T05:26:46.257058+00:00",
+  "transport": "bundled_desktop_app_tools_mcp_stdio",
+  "serverSha256": "f0f5230dd7701317bc9dafb589901eb24fc504d9b92520169e934278ed5a82e8",
+  "spawnsAppServer": false,
+  "minimalMcpEnvironment": true,
+  "mode": "approval",
+  "targetThreadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2",
+  "nativeStatus": {
+    "type": "active",
+    "activeFlags": [
+      "waitingOnApproval"
+    ]
+  },
+  "waitingOnApprovalObserved": true,
+  "advertisedToolCount": 57,
+  "approvalOrInterruptToolNames": [],
+  "progressMessages": [
+    "DISCODEX_MEDIA_PROGRESS_8a37f753ee72"
+  ],
+  "waitResult": {
+    "protocolError": {
+      "code": -32000,
+      "message": "Codex app tool request failed"
+    }
+  },
+  "calls": [
+    {
+      "tool": "read_thread",
+      "durationSeconds": 0.034,
+      "error": false
+    },
+    {
+      "tool": "wait_threads",
+      "durationSeconds": 0.02,
+      "error": true
+    }
+  ]
+}

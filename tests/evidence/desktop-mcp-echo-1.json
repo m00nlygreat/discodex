@@ -1,0 +1,41 @@
+{
+  "transport": "bundled_desktop_app_tools_mcp_stdio",
+  "serverSha256": "f0f5230dd7701317bc9dafb589901eb24fc504d9b92520169e934278ed5a82e8",
+  "spawnsAppServer": false,
+  "mode": "echo",
+  "targetThreadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2",
+  "hostId": "local",
+  "baselineOrdinal": 16,
+  "promptSha256": "c37a2e2ecfec897cf527161e00610c4bf9f7b4f3c4c6ca522a35a9be67488ddf",
+  "sendResult": {
+    "threadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2"
+  },
+  "passed": false,
+  "error": "Timed out waiting for matching completed turn",
+  "turnId": null,
+  "observations": [
+    {
+      "elapsedSeconds": 0.227,
+      "turnId": null,
+      "status": "awaiting_persisted_input"
+    }
+  ],
+  "nativeReadMatchesDatabase": false,
+  "calls": [
+    {
+      "tool": "list_threads",
+      "durationSeconds": 1.29,
+      "error": false
+    },
+    {
+      "tool": "send_message_to_thread",
+      "durationSeconds": 0.215,
+      "error": false
+    },
+    {
+      "tool": "read_thread",
+      "durationSeconds": 0.027,
+      "error": false
+    }
+  ]
+}

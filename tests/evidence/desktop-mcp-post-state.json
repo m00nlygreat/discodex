@@ -1,0 +1,13 @@
+{
+  "observedAtUtc": "2026-11-13T05:38:49.816399+00:00",
+  "threadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2",
+  "nativeStatus": {
+    "type": "idle"
+  },
+  "persistedTurnStatuses": [
+    [
+      "completed",
+      7
+    ]
+  ]
+}

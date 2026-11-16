@@ -1,0 +1,92 @@
+{
+  "startedAtUtc": "2026-11-13T06:14:40.600377+00:00",
+  "transport": "bundled_desktop_app_tools_mcp_stdio",
+  "spawnsAppServer": false,
+  "targetThreadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2",
+  "activeGate": {
+    "turnId": "01a1d38b-40b0-7c01-9dea-6290f42702e4",
+    "status": "inProgress",
+    "progressMarkerObserved": true,
+    "elapsedSeconds": 5.859
+  },
+  "firstAck": {
+    "threadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2"
+  },
+  "additionalAck": {
+    "threadId": "01a1d351-d2ef-77e3-9a74-8887c0e5edc2"
+  },
+  "inputs": {
+    "first": {
+      "turnId": "01a1d38b-40b0-7c01-9dea-6290f42702e4",
+      "inputItemId": "fco_01a1d38b-40b1-7fb2-8206-ca1b430c98a1"
+    },
+    "additional": {
+      "turnId": "01a1d38b-40b0-7c01-9dea-6290f42702e4",
+      "inputItemId": "fco_01a1d38b-5749-7920-a584-df66c40a3a05"
+    }
+  },
+  "turns": {
+    "first": {
+      "status": "completed",
+      "finalItemId": "msg_0f54b38abb001630016af6aae44f2887d0ba43783619f14c85",
+      "finalText": "DISCODEX_STEER_CHANGED_3f6c237be7c6"
+    },
+    "additional": {
+      "status": "completed",
+      "finalItemId": "msg_0f54b38abb001630016af6aae44f2887d0ba43783619f14c85",
+      "finalText": "DISCODEX_STEER_CHANGED_3f6c237be7c6"
+    }
+  },
+  "sameTurn": true,
+  "classification": "steered_same_turn",
+  "expectedChangedResponse": "DISCODEX_STEER_CHANGED_3f6c237be7c6",
+  "nativeReadMatchesDatabase": true,
+  "nativeReadPages": 1,
+  "postStatus": {
+    "type": "idle"
+  },
+  "elapsedSeconds": 19.245,
+  "passed": true,
+  "calls": [
+    {
+      "tool": "read_thread",
+      "durationSeconds": 0.062,
+      "error": false
+    },
+    {
+      "tool": "send_message_to_thread",
+      "durationSeconds": 0.259,
+      "error": false
+    },
+    {
+      "tool": "send_message_to_thread",
+      "durationSeconds": 0.044,
+      "error": false
+    },
+    {
+      "tool": "read_thread",
+      "durationSeconds": 0.129,
+      "error": false
+    },
+    {
+      "tool": "read_thread",
+      "durationSeconds": 0.036,
+      "error": false
+    }
+  ],
+  "commandEvidence": [
+    {
+      "id": "exec-c4861958-0886-4a59-8d72-9543f481e76c",
+      "command": "\"C:\\\\Program Files\\\\WindowsApps\\\\OpenAI.CodexPrimaryRuntime.v26-1110-973-0_26.1110.973.0_x64__3k8sg7r9htsxt\\\\dependencies\\\\native\\\\powershell\\\\pwsh.exe\" -Command 'Start-Sleep -Seconds 8'",
+      "status": "completed",
+      "exitCode": 0,
+      "durationMs": 8972
+    }
+  ],
+  "persistedTurnStatusesAfterTest": [
+    [
+      "completed",
+      8
+    ]
+  ]
+}
