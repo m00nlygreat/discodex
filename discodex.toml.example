@@ -1,15 +1,24 @@
-schema_version = 1
-project_root = 'C:\Users\Moon\projects\discodex'
-data_dir = 'data'
+# Copy this template to %LOCALAPPDATA%/discodex/config.toml and fill in the Discord settings.
+schema_version = 3
+default_project_root = 'C:\Users\user\projects\my-project'
 
 [discord]
 token = ''
 allowed_channel_ids = []
 allowed_dm_user_ids = []
 
-[desktop]
-codex_home = 'C:\Users\Moon\.codex'
-# 아래 두 값은 사용자가 추측해 채우지 않습니다. Codex가 현재 ChatGPT Desktop 실행 문맥에서 받아 로컬 설정에 반영합니다.
-app_tools_pipe_path = '' # 앱이 제공한 현재 pipe 값만 사용
-caller_thread_id = '' # 앱이 현재 실행에 제공한 executor thread ID만 사용
-# caller_host_id = '앱이 실제로 제공한 경우에만 지정'
+[app_server]
+# Absolute path to the installed native codex.exe. Relative paths use %LOCALAPPDATA%/discodex.
+codex_executable = 'C:\Users\user\.codex\packages\app-server-daemon\current\bin\codex.exe'
+codex_home = 'C:\Users\user\.codex'
+# Leave empty to use the socket path reported by `codex app-server daemon version`.
+socket_path = ''
+# Leave empty to use the daemon's default model.
+model = ''
+# Leave empty for the model/daemon default. Otherwise use an effort supported by the selected model.
+reasoning_effort = ''
+connect_timeout_seconds = 10
+request_timeout_seconds = 30
+
+[behavior]
+shutdown_drain_seconds = 20

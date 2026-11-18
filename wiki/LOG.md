@@ -5,207 +5,212 @@ usage: "중요한 결정, 새 사실, 범위 변경, 설계 방향 변경이 생
 
 # LOG
 
-프로젝트 관련 중대 결정사항, 새로 알아낸 사실, 방향 변경을 시간순으로 기록한다.
+## 2026-11-18 — Markdown 첨부 브릿지 빌드 및 교체
 
-## 2026-11-13
+- `cargo build --profile fast-release --locked --target x86_64-pc-windows-msvc --target-dir target/markdown-attachment-stage-20261118`로 빌드하고 실행 바이너리를 정식 fast-release 경로에 교체했다. 새 SHA-256은 `38E053BD6361798751D4959D7568C699BABBA20E0AE50B648219BA6A340E68DF`다.
+- 기존 PID `13552`를 종료하고 새 PID `18764`를 실행했다. 프로세스 목록에서 새 브릿지와 proxy PID `10692`를 확인했다. 기존 바이너리는 `target/bridge-backup-20261118/discodex-before-markdown-attachment.exe`에 백업했다. App Server daemon은 변경하지 않았다.
+- 자동 Markdown 첨부의 실제 Discord 왕복은 수행하지 않았다. [배포 증거](%LOCALAPPDATA%/discodex/evidence/markdown-attachment-bridge-rollout-2026-11-18.json)
 
-- TERMS / REQUIREMENT / LOG 문서 세트 운영을 시작하고 각 문서의 역할을 [AGENTS.md](../AGENTS.md)에 연결했다.
-- discodex를 운영 중인 Codex 데스크톱 프로젝트와 디스코드 채널·봇 사이의 경량 메시지 브릿지로 정의했다. 적은 설정으로 메시지를 전달하는 것을 우선하며, 세부 동작은 [요구사항](REQUIREMENT.md)에서 확인한다.
-- 봇 하나를 특정 Codex 프로젝트 폴더에 연결하고, 디스코드 대화 안에서 기존 세션 선택·직접 지정·새 세션 생성을 지원하기로 했다.
-- 허용 채널에서는 모든 구성원에게, DM에서는 등록한 사용자에게 봇 사용을 허용하며, 일반 메시지 전체를 전달하기로 했다.
-- 초기 범위에 텍스트·이미지·일반 첨부파일, 진행 상황 확인·작업 중단·승인 응답을 포함했다. 디스코드에서 요청한 작업의 진행·답변을 디스코드로 돌려준다.
-- 연동 대상을 실행 중인 ChatGPT Desktop 앱 안의 프로젝트별 Codex 세션으로 명확히 하고, 브릿지의 연동 경로에서 Codex App Server를 제외했다. 공개 소스상 같은 서버를 호출하는 `codex queue`도 비의존 대안에서 제외했다.
-- 현재 프로젝트의 로컬 이력 DB를 읽기 전용으로 조회해 이전 완료 답변을 읽을 수 있음을 확인했다. 턴의 최종 메시지 참조로 답변을 식별해야 하며, phase 값만으로는 질문 메시지와 최종 답변을 구분할 수 없었다.
-- [요구사항](REQUIREMENT.md)에 연동 방식 비교, 관측 근거, 38개 검증 항목을 추가했다. 메시지 입력·승인·중단·파일 왕복은 미검증으로 유지하고 기존 앱의 UI 입력과 이력 관찰을 결합하는 구성을 실증 후보로 정리했다.
-- 사용자가 전용 테스트 채팅 생성을 명시적으로 승인했다. 연결 클라이언트와 Windows 앱의 프로젝트 등록부가 달라 프로젝트 지정 생성은 실패했고, Windows 앱의 기본 로컬 폴더에 테스트 채팅을 생성했다.
-- 번들 App Tools MCP를 별도 프로세스로 호출해 기존 세션의 텍스트 왕복 4건, 맥락 유지, 원문 보존, MCP·DB 답변 일치, 과거 답변의 3페이지 조회를 검증했다. 메시지 왕복의 우선 경로를 App Tools MCP와 이력 관찰로 정했다.
-- MCP 전송은 일반 userMessage가 아니라 functionCallOutput의 codex_delegation으로 저장됨을 확인하고 검증 관찰기를 수정했다. 원시 앱 DB는 읽기 전용으로 유지했다.
-- 실제 승인 대기와 진행 상태를 읽었으며, 사용자가 앱에서 승인한 뒤 PNG 판독·텍스트 읽기·결과 파일 생성과 회수가 통과했다. 현재 MCP 카탈로그 57개에는 승인 응답·실제 중단 메서드가 없어 전체 기능 요구는 아직 충족하지 못한다.
-- [요구사항의 실증 결과](REQUIREMENT.md#88-실제-왕복-테스트-결과)에 재현 스크립트와 결과 파일을 연결했다. 디스코드 실제 접속·전 구간 왕복과 앱 재시작 이후의 자동 연결은 이번 실증 범위 밖으로 명시했다.
-- 사용자가 Full Access 운영을 전제로 승인 응답과 실제 작업 중단을 지원 범위에서 제외하고, 작업 중 추가 메시지는 steer로 전달하도록 정했다.
-- 기존 테스트 세션이 inProgress인 상태에서 추가 메시지를 전송해 두 입력이 같은 턴에 저장되고 최종 응답이 수정 지시를 반영함을 확인했다. [같은 턴 steer 실증](REQUIREMENT.md#89-범위-변경-및-작업-중-steer-실증)에 근거를 남겼으며, 이번 시험에서 실제 앱 권한 설정은 변경하지 않았다.
-- 사용자가 Rust로 단일 바이너리 구현을 목표로 하도록 지정했다. 프로젝트 루트에 [GOAL.md](../GOAL.md)를 작성하고 역할·관리 방법을 [AGENTS.md](../AGENTS.md)에 연결했다.
-- 기존 Python·Node MCP 실증은 근거로 보존하되, 배포 구현은 Rust가 native App Tools IPC 어댑터를 직접 담당하도록 정했다. Rust 직접 왕복·같은 턴 steer·호출 문맥 수명과 재시작을 첫 관문으로 두었으며, 아직 실제 Rust 시험을 수행한 것은 아니다.
-- 구현 기본값으로 Windows x86_64 로컬 실행, 대화별 기본 세션 공유, 실행 중 턴의 단일 소유 대화, 등록한 채널 ID만 허용, 수정·삭제의 작업 미반영을 정했다. 실제 Discord 왕복·파일·복구·런타임 의존성 확인까지 단계별 완료 기준에 포함했다.
-- 사용자가 환경변수 대신 설정으로 통일하도록 정했다. 실행 파일 옆 discodex.toml을 기본 정본으로 두고 봇 토큰·프로젝트·허용 목록·실제 앱 연결 정보를 저장하도록 [구현 지시서](../GOAL.md#8-설정과-실행)를 갱신했다.
-- 상태 DB·첨부 캐시·로그는 설정 파일 옆 data에 보관한다. --config로 다른 파일을 선택하면 상대 경로도 그 파일이 있는 폴더를 기준으로 하며, 환경변수 fallback이나 AppData로의 묵시적 이동은 두지 않는다. 앱 연결 문맥 확보·갱신은 기존 선행 검증 관문으로 유지한다.
+## 2026-11-18 — 완료 답변의 Markdown 파일 첨부
 
-## 2026-11-14
+- 완료 답변에서 언급된 기존 `.md` 파일을 guild 작업 스레드의 첫 최종 답변에만 첨부하도록 구현했다. 부모 채널 답변에는 파일을 붙이지 않으며 DM은 건너뛴다. 파일 경로는 접수 당시 프로젝트를 기준으로 확인한다.
+- SQLite schema v6의 delivery outbox에 첨부 경로를 저장해 재시작 후에도 같은 스레드 대상으로 복구한다. Windows fmt·check·Clippy와 전체 binary test(88 passed, 8 live-only ignored)가 통과했다. mock multipart 요청에서 파일이 스레드에만 붙는 것을 확인했고 실제 Discord 자동 첨부 왕복은 아직 수행하지 않았다.
 
-- Cargo 단일 바이너리 프로젝트를 만들고 설정·CLI·Tokio native named pipe App Tools 클라이언트·read-only SQLite 관찰기를 추가했다. 기본 바이너리에는 Discord 런타임이 아직 없고, 실제 메시지 probe는 승인된 fixture 세션만 대상으로 하는 개발 feature에 격리했다.
-- 설치 App Tools 번들 26.1106.51428의 native pipe 규약으로 실제 Rust 연결을 확인했다. `doctor`가 도구 57개와 caller 읽기를 확인하고 상태·이력 DB를 read-only로 열었다. 프로젝트 루트 등록은 현재 Windows 앱에서 확인되지 않았다.
-- Rust direct echo, 맥락 회수, 동일 턴 steer의 실제 결과와 ID·최종 답변 대조를 [요구사항](REQUIREMENT.md#811-rust-직접-ipc-진척) 및 증거 JSON에 남겼다. 프레임/RPC codec 시험 6건, 기본·probe Clippy, 설정 초기화 검사, Windows x86_64 MSVC release 빌드가 통과했다.
-- 관문 A는 부분 통과다. 호출자 턴 종료/idle 중 수명, 연결 재수립·Rust 재시작, 앱 재시작 뒤 새 호출 문맥 갱신은 남았다. 이 확인 전 Discord 단계는 시작하지 않는다.
-- 이전 assistant 턴이 끝난 뒤 Rust 수명 probe가 caller idle을 관측하고 pipe를 강제로 닫았다가 TOML을 재읽어 재연결했다. 전용 테스트 세션에 새 echo를 보내 App Tools/DB 최종 답변이 일치함을 확인했다. [수명 증거](../tests/evidence/rust-gate-a-lifetime.json). 이 결과는 같은 Rust 프로세스의 수명 통과이며 caller idle 중 새 Rust 프로세스를 시작한 시험과 앱 재시작 검증을 대신하지 않는다.
-- caller idle을 read-only로 기다린 뒤 새 Rust probe 프로세스를 시작하는 `probe-wait-idle`·`probe-restart-echo`와 PowerShell 하네스를 추가했다. 하네스는 idle 재확인 전 메시지를 보내지 않으며, 새 프로세스 echo는 전용 테스트 세션만 사용한다. 실제 재시작 시험 결과는 아직 확인 중이고, 통과 전에는 Discord 구현에 진입하지 않는다.
-- 별도 프로세스 idle 대기 시험은 301초 후 caller idle 미관측으로 종료됐다. 재연결 오류가 없었고 테스트 메시지도 보내지 않았으며 echo 프로세스는 시작하지 않았다. 결과를 [증거](../tests/evidence/rust-gate-a-idle.json)에 남기고, 다음 관찰에서 마지막 status와 조회 수를 확인할 수 있도록 probe를 보강했다. idle 프로세스 재시작과 앱 재시작 확인은 계속 미완료다.
-- App Tools 응답을 프레임 중간에 닫는 경우와 요청 timeout 때 전달 여부가 불확실함을 표시하는 경로를 자동 시험 대상으로 분리했다. 기본 codec 검사는 8건으로 늘었고 `--features probe --all-targets`에서 통과했다.
-- 두 번째 별도 프로세스 idle 시험도 301초 동안 status `active`를 읽고 종료됐다. 메시지나 echo는 보내지 않았다. 500ms polling은 13초 내 Rust stack overflow로 종료되어 사용하지 않고 2초 간격으로 복구했다. [시도 이력](../tests/evidence/rust-gate-a-idle-attempts.json)에 세 결과를 구분해 남겼다.
-- TOML 상대경로·기본 data 디렉터리·초기화 덮어쓰기 방지·실제 pipe/caller 필수 검증을 단위 시험으로 추가했다. 기본·probe 전체 타깃에서 각각 11건이 통과했다. idle probe는 이후 실행에서 stack overflow로 중단되어, 마지막 Rust `read_thread` 상태 요청을 비우는 설정을 추가한 뒤 다시 관찰한다.
-- `read_thread` 반복 호출은 출력 제한 후에도 idle probe process에서 stack overflow를 냈다. 관찰 횟수를 늘리거나 원인을 가리는 대신, 대기 단계는 허용된 thread history DB의 최신 턴 status를 read-only로 확인하고 새 Rust 프로세스에서 App Tools status를 한 번 확인하는 방식으로 바꿨다. 이력 조회 단위 시험을 추가해 기본 11건·probe 12건이 통과했으며 실제 idle 왕복은 재시험 전이다.
-- read-only history DB 대기는 caller 턴 `completed`를 152초 후 확인했지만, 뒤이은 새 Rust 프로세스가 App Tools `read_thread`를 호출하자 stack overflow가 났다. 메시지는 보내지 않았다. 새 프로세스도 DB의 terminal 상태를 확인한 뒤 App Tools pipe로 직접 echo하는 방식으로 바꾸고 재시험한다. [idle 시도 이력](../tests/evidence/rust-gate-a-idle-attempts.json).
-- 새 Rust 프로세스의 사전 조건을 반복 `read_thread` 대신 read-only history DB의 terminal status로 확인하고, 실제 입력 직전에도 상태를 재검사하도록 바꿨다. App Tools pipe 연결과 전용 세션 echo 경로는 유지했다. caller terminal 상태 판정 시험을 포함해 기본 11건·probe 13건이 통과했고, 수정된 실제 echo 시험을 시작했다.
-- 02:41 시작한 분리 idle 대기 시도는 300.215초 동안 history DB를 587회 읽었고 오류 0회였지만 caller status가 계속 `inProgress`여서 종료됐다. 메시지와 새 echo 프로세스는 실행하지 않았다. 이전에 `completed`를 관측한 성공 증거는 유지하고 이번 결과를 [시도 이력](../tests/evidence/rust-gate-a-idle-attempts.json)에 추가했다. 별도 프로세스 echo와 앱 재시작 검증은 계속 미완료다.
-- turn boundary를 관찰할 수 있도록 probe idle 대기 제한을 CLI 옵션으로 만들고 기본값을 15분으로 늘렸다. PowerShell 하네스도 같은 제한을 사용하며, terminal 상태 확인 전에는 echo 프로세스를 시작하지 않는다.
-- 현재 debug 실행 파일 `target/debug/discodex.exe` 옆에 `discodex.toml`이 없어 새 live probe는 시작하지 못했다. 실제 pipe·caller 값을 가져오거나 추측하지 않았고, 관문 A의 runtime 시험은 미완료로 유지한다.
-- 현재 앱이 제공한 `CODEX_APP_TOOLS_PIPE_PATH`와 `CODEX_THREAD_ID`를 TOML에 저장했다. release `doctor`가 native pipe, 57개 도구, 실제 caller 읽기를 통과했다. 15분 idle 대기는 22.407초 후 caller `completed`를 확인했지만 PowerShell이 빈 `ExitCode`를 오류로 처리해 fresh echo를 시작하지 않았다. 증거를 보존하고 하네스를 수정해 재시도한다.
-- 수정된 하네스가 caller `completed`를 확인했지만 별도 Rust 프로세스 시작 전에 caller가 다시 active가 되어 시작 guard가 echo를 차단했다. 전송은 없었다. 짧은 idle 구간을 포착할 수 있도록 read-only poll 간격을 100ms로 조정하고 시도 결과를 [idle 이력](../tests/evidence/rust-gate-a-idle-attempts.json)에 추가했다.
-- 100ms polling도 caller completed를 확인했지만 PowerShell이 Rust child를 시작하기 전에 caller가 active로 바뀌었다. 전송은 없었다. terminal 상태를 확인한 Rust waiter가 즉시 fresh Rust echo process를 시작하도록 probe-only 경로를 추가했다.
+## 2026-11-18 — 상태 반응 빌드 및 브릿지 교체
 
-- 최신 100ms idle 시도는 49.983초·446회 조회 후 history DB의 caller completed를 확인했고 Rust waiter가 fresh child를 즉시 시작했다. child 시작 guard에서 caller가 비종료로 보여 echo를 차단했으며 메시지는 보내지 않았다. [시도 이력](../tests/evidence/rust-gate-a-idle-attempts.json)과 [로그](../target/debug/data/probe-logs/restart-20261113-194438)에 기록했다. 다음 시도는 10ms polling으로 경계 지연을 줄인다.
+- 최신 소스를 `cargo build --profile fast-release --locked --target x86_64-pc-windows-msvc --target-dir target/replacement-stage-20261118`로 빌드했다. 후보 doctor에서 App Server `0.169.0`, 계정·세션 조회, Discord 읽기 전용 검사가 통과했다.
+- 실행 경로 `C:\Users\Moon\projects\discodex\target\x86_64-pc-windows-msvc\fast-release\discodex.exe`의 기존 PID `14508`(SHA-256 `D3F71FF905746BE6E5B1226FFEB46644858E8AC51201DC468E6805D52E4FD696`)을 교체했다. 새 PID `13552`의 SHA-256은 `A95619A2D25AA7A728ED06879468FE2931026793D373FAC6CA6F3D0F216B53FA`다. 롤백용 이전 바이너리는 staging 디렉터리에 보존했다.
+- 시작 로그에서 Discord 접속, 전역 명령 7개 등록, 기존 App Server 연결을 확인했다. 공유 daemon은 재시작하지 않았다. 상태 반응의 실제 Discord 왕복은 수행하지 않았다. [배포 증거](%LOCALAPPDATA%/discodex/evidence/bridge-reaction-rollout-2026-11-18.json)
 
+## 2026-11-18 — Discord 상태 반응 구성 변경
 
-- 10ms idle 시도는 84.931초·5003회 조회 후 completed를 확인했다. 새 Rust child가 시작 시 idle guard와 App Tools catalog 조회를 통과했으나, list_threads로 전용 세션을 준비하는 사이 caller가 활성화되어 pre-send guard가 메시지를 차단했다. 타깃 fixture와 rollout baseline을 로컬에서 준비하고 pre-send 검사 직후 바로 전송하도록 경로를 단축했다. [시도 이력](../tests/evidence/rust-gate-a-idle-attempts.json)과 [로그](../target/debug/data/probe-logs/restart-20261113-194822).
+- 일반 메시지는 접수 즉시 👋를 표시하고 턴이 진행되는 동안 👨‍💻를 유지한다. 도구 사용 시 🧠를, 답변 작성 시 🧠와 ✍️를 함께 표시한다. 최종 전달은 ✔, 실패·중단·확인 필요는 ⚠️로 통일했다. 대기 요청은 턴 시작 전까지 👋를 유지한다.
+- 여러 상태 반응이 함께 붙도록 반응 집합을 관리하고, 전환할 때 집합에서 빠지는 반응을 먼저 삭제한 뒤 새 반응을 추가한다. 이전 버전의 👀·⏳·❌ 반응도 다음 동기화 때 정리한다.
+- Windows x64 `cargo check --locked --target x86_64-pc-windows-msvc`, `cargo fmt --check`, `git diff --check`를 통과했다. 실제 Discord 왕복은 하지 않았다.
+- 새 반응 구성의 실제 Discord 왕복은 아직 확인하지 않았다.
 
+## 2026-11-18 — 수정 fast-release 빌드 및 교체
 
-- 수정된 10ms idle 경로의 live 재시작 시험이 통과했다. waiter는 9.258초·550회 조회 후 caller completed를 확인했고, 새 Rust child가 동일한 terminal 상태에서 pipe 재연결·전용 테스트 세션 전송·App Tools 및 read-only history 최종 답변 일치를 확인했다. [idle/재시작 증거](../tests/evidence/rust-gate-a-idle.json)·[echo 증거](../tests/evidence/rust-gate-a-restart.json)·[시도 이력](../tests/evidence/rust-gate-a-idle-attempts.json). ChatGPT Desktop 재시작 뒤 연결 정보 갱신은 아직 검증하지 않았다.
+- `cargo build --profile fast-release --locked --target x86_64-pc-windows-msvc`를 staging target에서 완료하고 산출물을 정식 fast-release 경로로 교체했다. 현재 SHA-256은 `D3F71FF905746BE6E5B1226FFEB46644858E8AC51201DC468E6805D52E4FD696`다.
+- 이전 브릿지 PID `280`과 해당 브릿지가 소유한 proxy PID `20036`을 종료했다. 새 브릿지 PID `14508`과 proxy PID `10212`가 실행 중이다. App Server daemon PID `10188`은 계속 실행 중이다.
+- 시작 로그에서 Discord 사용자 `문디` 접속, 전역 명령 7개 등록, 기존 App Server 연결을 확인했다. DM·guild의 최종 답변 표시를 확인하는 실제 메시지 왕복과 테스트는 실행하지 않았다.
 
+## 2026-11-18 — DM과 서버 채널의 최종 답변 표시
 
-- caller-idle fresh-process echo 통과 뒤 기본 release doctor는 설정된 pipe에서 NotFound를 반환했다. 설정의 pipe/caller 값은 현재 실행 문맥에서 앱이 제공한 값과 일치하고 ChatGPT root PID는 이전 관찰과 동일했으며 앱 DB 두 개는 read-only로 열렸다. 실제 pipe/caller 값은 남기지 않았다. 앱 재시작 후 갱신은 [연결 증거](../tests/evidence/rust-gate-a-current-pipe.json)로 별도 확인한다.
+- DM 완료 처리에서 공통 상태 문구가 답변 본문을 덮던 경로를 제거했다. 정상 완료 때 DM 진행 메시지에는 최종 답변이 남는다.
+- 서버 채널에 작업 스레드가 있으면 최종 답변 조각을 부모 채널과 작업 스레드에 각각 내구성 있는 outbox로 게시한다. 부모의 첫 답변 메시지는 첫 답변 조각으로 갱신하고, 나머지 조각도 두 목적지에 보낸다. 성공 상태 문구는 답변을 대체하지 않는다.
+- 기존 mock 검사 기대값을 새 표시 동작에 맞췄다. `cargo check --locked --target x86_64-pc-windows-msvc`와 `git diff --check`는 통과했다. 테스트는 실행하지 않았고 운영 봇을 재시작하지 않았으며 실제 Discord 왕복도 하지 않았다.
 
+## 2026-11-18 — Discord 작업 스레드와 요청 대기열
 
-- ChatGPT Desktop 재시작 뒤 기존 root PID가 사라지고 새 root PID와 새 App Tools pipe가 제공됐다. caller ID는 유지됐다. pipe/caller 값을 인접 TOML에 갱신한 뒤 기본 release doctor가 named pipe 연결·57개 도구·실제 caller 조회를 통과했다. doctor runtime process-tree snapshot에는 conhost만 있었고 Node/Python/CLI/App Server 자식은 없었다. Rust probe의 유일한 자식 실행은 current_exe() Rust child다. [앱 재시작](../tests/evidence/rust-gate-a-app-restart.json)·[프로세스 트리](../tests/evidence/rust-gate-a-runtime-processes.json). 관문 A를 통과해 다음 Discord bridge 단계를 시작한다.
+- guild 첫 완료 commentary를 부모 채널 답변과 공개 작업 스레드에 함께 게시하고, 이후 commentary와 최종 조각은 스레드에 순서대로 보낸다. 부모 답변에는 완료·실패·중단·확인 필요 상태를 기록한다. 스레드를 확보하지 못하면 부모 채널 답변 메시지에 최종 답변을 게시한다. DM은 기존 단일 메시지 steer 방식을 유지한다.
+- 같은 서버 대화의 작업이 실행 중이면 일반 메시지·첨부와 `/send`를 대기시킨다. 요청 시점 프로젝트·세션·목적지·첨부·`/send` 설정은 고정한다. 이전 결과 전송과 부모 상태 편집을 기록하고 세션 유휴를 확인한 뒤 다음 요청을 시작하며, Discord 전송 실패 뒤에도 대기열을 잇는다.
+- SQLite schema v5에 실제 입력 channel, 대기 순번, 부모 답변·작업 스레드 ID와 스레드 생성 상태를 기록한다. `queue_preparing` 요청은 재시작 때 안전하게 대기로 되돌리고, 입력·게시가 시작된 뒤 결과가 불확정이면 자동 재전송하지 않는다. 읽기 전용 doctor는 text/news channel 권한을 검사한다.
+- Windows 검증은 fmt·check·test(85 passed, 8 live-only ignored)·Clippy와 fast-release 빌드가 통과했다. CLI 통합 검사 1개도 통과했다. fast-release 실행 파일 SHA-256은 `BB086DEAF3105694785529C3B070FB205CD402973234A7252DC8EFCF0173E02A`다. Serenity 의존성의 deprecation 경고 3개가 남아 있다.
+- 후속 대기열 테스트는 실행 중 프로젝트·세션 선택을 바꾼 뒤에도 접수 당시 프로젝트·세션·목적지·이미지 첨부 경로·`/send` 모델 설정이 그대로 다음 App Server 입력에 포함되는지 확인했다.
+- 이번 변경의 실제 Discord 왕복과 운영 프로세스 교체는 하지 않았다. 사용자가 지정한 전용 테스트 채널·세션에서 합성 입력으로 최종 확인할 수 있도록 바이너리를 준비했다. 단계별 근거와 남은 검증은 [GOAL.md I단계](../GOAL.md#i-discord-작업-스레드와-요청-대기열)에 기록했다.
+- 후속 읽기 전용 doctor에서 fast-release 후보의 hash와 일치, App Server `0.169.0`, 공유 daemon 생존, Discord 인증 및 설정 guild 채널 권한을 확인했다. 설정된 유일 guild 채널은 private `#notification`이며 실제 사용자 요청이 오가는 기록을 확인해 전용 합성 시험 채널로 간주하지 않았다. 현재 실행 중인 PID `19212`도 이전 실행 파일(hash `147560FDF97E8C52DC5398ED0FF041C8E0E518AC61E4B0C7F92685345D84E1D6`)을 사용 중이지만, 진행 중 요청에 영향을 줄 수 있어 새 후보로 교체하지 않았다. 새 메시지는 보내지 않았다.
+- 이후 사용자의 진행 요청에 따라 기존 브릿지 PID `19212`를 fast-release PID `3688`로 교체하고 기존 App Server daemon은 그대로 사용했다. 허용된 `#notification`에서 새 `/new` 세션으로 synthetic 요청을 보내 첫 commentary의 채널 부모 메시지와 공개 스레드, 동일 첫 스레드 메시지, 60개 marker 및 최종 답변 전달을 확인했다. final outbox `delivered` 뒤 부모 메시지는 `✔ 완료 · 스레드에서 답변 보기`로 갱신됐다.
+- SQLite request·turn·progress·outbox ID와 전달 상태를 합성 증거에 기록했다. `/use`로 기존 대화 선택 세션 `01a1e982-17a7-7ba0-9b5e-21383e01c577`을 복원했다. 동시 live 대기 입력은 수행하지 않았고, 큐 순서·편집 후 다음 요청 시작·전달 실패 후 진행은 mock Discord/App Server 검사로 확인했다. [live smoke 증거](%LOCALAPPDATA%/discodex/evidence/discord-thread-queue-live-2026-11-18/verification.json)
+- `/project set`·`/use` 모달을 여는 Discord 최초 응답에서 요청 실패 로그 4건을 확인했다. 이전 로그는 reqwest 오류 종류를 보존하지 않아 원인은 확정할 수 없다. 최초 응답 예산을 2.5초로 늘리고 연결 시간 제한을 1초로 설정했으며, 연결 성립 전이라고 분류된 오류만 같은 기한 안에서 한 번 재시도한다. 시간 초과와 전송 결과가 불명확한 오류는 재전송하지 않는다.
+- 수정 바이너리를 fast-release로 빌드해 PID `280`으로 실행했다. Gateway 연결·명령 등록·App Server 재연결 로그와 읽기 전용 doctor가 통과했다. SHA-256은 `ce3d4f2ef2d1850d6981ae5d6fc4bd1c76795c328db4a7e75c720924b1e46b38`이다. Windows fmt·85개 단위 테스트·CLI 통합 1개·Clippy가 통과했고 live 전용 8개는 제외했다. 수정 후 모달 왕복은 아직 사용자 실사용으로 확인하지 않았다.
 
+## 2026-11-18 — Discord 세션 표시를 title·preview 중심으로 변경
 
-- Gate A 5~6 검증이 완료됐다. ChatGPT Desktop root process가 바뀐 뒤 앱이 제공한 새 pipe만 TOML에 반영했고 caller ID는 유지했다. release doctor가 새 pipe·57개 도구·현재 caller를 통과했고 process tree는 conhost 외 Node/Python/CLI/App Server 자식이 없음을 보였다. 
-ust-gate-a-app-restart.json 및 
-ust-gate-a-runtime-processes.json에 값 없이 근거를 남겼다. 직접 연결 관문을 통과해 Discord stage B 구현을 시작한다.
+- `/sessions` 목록에서 ID 대신 title·preview와 상태를 표시한다. `/use`·`/send` 선택 메뉴도 title을 label, preview를 description으로 보이며 내부 thread ID는 Discord select value에만 둔다.
+- 목록에 없는 세션은 title·preview의 유일한 일치 검색으로 선택할 수 있다. 기존 ID 입력은 보조 경로로 유지하고, `/use` 확인 응답은 ID 대신 사람이 읽는 title·preview를 표시한다. 재시작 직전 진행 중이던 요청은 같은 App Server thread/turn ID로 `running/inProgress` 상태에 남았고 재연결 기록이 저장됐다. 실제 `/sessions` 명령은 이번 작업 중 발신하지 않았다. [검증 증거](%LOCALAPPDATA%/discodex/evidence/session-display-2026-11-18/verification.json)
+- Windows 전체 검사 78개와 CLI 통합 1개가 통과했고 live 전용 8개는 제외됐다. fmt·Windows check·Clippy도 통과했다. fast-release doctor의 App Server·Discord GET 확인 후 이전 PID `2408`을 중지하고 새 PID `19212`를 실행했다. 새 바이너리 SHA-256은 `147560FDF97E8C52DC5398ED0FF041C8E0E518AC61E4B0C7F92685345D84E1D6`이다.
 
-- 관문 A의 남은 확인을 갱신했다. native App Tools `create_thread`는 `prompt`와 `target`을 요구하고 프로젝트 대상에는 앱 `projectId` 및 `environment.type=local`이 필요하다. 현재 설정 루트는 앱 프로젝트 목록에 없으므로 projectless 대체 없이 `/new`를 거절하도록 한다.
-- Serenity 0.12.5를 최소 Gateway·HTTP·model feature와 Rustls로 고정하고, App Tools 직렬 클라이언트, Discord Gateway 텍스트 전달·최종 답변 관찰, `/sessions`·`/use`·`/new`·`/send`·`/status`, Bridge SQLite의 대화 선택·중복 차단·세션 소유권 기록을 구현하기 시작했다. `cargo check --locked --all-targets`는 통과했다. 실제 Discord 로그인·명령 등록·채널/DM 왕복은 아직 실행하지 않았다. 첨부·진행 상태·outbox·재시작 복구·릴리스 환경 시험은 남았다.
-- Windows x86_64 MSVC release 빌드, 기본 명령 목록, `cargo fmt --check`, `cargo check --locked --all-targets`, `cargo clippy --locked --all-targets -- -D warnings`가 통과했다. 같은 바이너리의 read-only `doctor`가 현재 앱 pipe·57개 도구·caller read를 확인했다. 최근 thread summary 20개 중 2개는 설정 `cwd`와 일치했지만 앱 프로젝트 등록은 계속 false다. Discord Gateway는 시작하지 않았다. [doctor 증거](../tests/evidence/rust-stage-b-release-doctor.json).
-- 2026-11-14: Discord 입력에 요청별 UUID 첨부 캐시를 추가했다. Discord CDN HTTPS만 허용하고 파일별 25 MiB·요청당 50 MiB를 제한하며 첨부 전용 메시지도 본문과 함께 처리한다. 원본명·경로·MIME·크기를 Bridge DB에 남긴다.
-- 2026-11-14: history DB의 `phase=commentary`만 묶어 진행 outbox로 전달하고, 최소 `read_thread` 조회의 `waitingOnApproval`을 감지하면 앱에서 처리하도록 알린다. 승인 응답/중단 메서드는 추가하지 않았다.
-- 2026-11-14: 결과 텍스트 분할과 프로젝트/첨부 캐시 내부 파일 링크를 SQLite outbox에 먼저 저장한다. 성공한 발신 ID를 기록하고, 중간 발신이 불확실하면 해당 결과를 자동 재시도하지 않는다. 재시작 시 미시작 항목은 전송하고 in-flight 그룹은 불확정으로 처리한다. 같은 프로젝트의 중복 실행은 Windows named mutex로 막는다.
-- 2026-11-14: 첨부 캐시 전체 크기는 1 GiB, 결과 묶음은 파일별 25 MiB·총 50 MiB·최대 10개로 제한한다. terminal 상태이며 pending/uncertain outbox가 참조하지 않는 입력 파일은 30일 뒤 시작 시 정리한다.
-- 2026-11-14: `/sessions`에 15개 단위 페이지 인자를 추가하고 `/send`에 선택적 Discord 첨부 옵션을 연결했다. 일반 Discord 메시지는 본문 없이 첨부만 있어도 접수하며, 메시지 ID를 캐시 다운로드 전에 저장해 Gateway 중복 이벤트의 재다운로드를 차단한다.
-- 2026-11-14: 완료/실패 등 terminal 요청의 입력 첨부는 30일 보존 뒤 시작 시 정리하고 pending/uncertain outbox가 참조하는 경로는 보존한다. `run`·`doctor`의 날짜별 `data/logs` 파일 기록과 Ctrl+C Gateway 종료를 추가했다. Ctrl+C 이후 진행 중 요청의 결과 전달 재개는 미구현으로 남긴다.
-- 2026-11-14: 이 변경에 대해 `cargo fmt --all`, `cargo check --locked --all-targets`, `cargo clippy --locked --all-targets -- -D warnings`가 통과했다. 테스트를 실행하지 않았고 Discord Gateway/메시지 전송·첨부/이미지 왕복은 수행하지 않았다. release 빌드와 전체 재시작 복구·캐시 총량/정리 정책은 남았다.
-- 2026-11-14: 요청별 Discord 출처, App Tools 원문과 이력 기준점, 관찰된 턴 ID를 Bridge DB에 저장하도록 연결했다. 재기동 때 미완료 요청의 세션 소유권을 재구성하고 현재 허용 목록·프로젝트 세션을 확인한 뒤 같은 입력을 보내지 않고 기존 이력 관찰을 재개한다. 완료·실패 결과를 outbox에 저장한 뒤 요청을 terminal로 바꾸며, stage 실패 시 관찰을 유지해 재시도한다. 오래된 Bridge DB에 필요한 요청 열을 추가하는 마이그레이션도 넣었다.
-- 2026-11-14: `cargo fmt --all`, `cargo check --locked --all-targets`, `cargo clippy --locked --all-targets -- -D warnings`가 통과했다. 테스트는 실행하지 않았다. Discord Gateway·메시지 발신이나 장애 주입은 하지 않았으며, Windows x86_64 MSVC 최종 release 빌드와 graceful drain 및 전체 ACK/네트워크 장애 검증은 남았다.
-- 2026-11-14: 최종 변경을 `cargo fmt --check`로 확인하고 `cargo build --release --locked --target x86_64-pc-windows-msvc`가 통과했다(4분 11초). 이 바이너리로 Gateway나 Discord 메시지 전송은 실행하지 않았다. release 실행 시 의존성·doctor 동작과 Discord 왕복, graceful drain·전체 장애 조합은 실증이 남았다.
-- 2026-11-14: 요청 테이블 마이그레이션의 statement 수명 보강 뒤 최종 소스를 다시 release 빌드했다. `cargo fmt --check`, `cargo check --locked --all-targets`, `cargo clippy --locked --all-targets -- -D warnings`, Windows x86_64 MSVC release 빌드(3분 58초), 바이너리 `--help`가 통과했다. 자동·실제 메시지 시험과 Gateway 연결은 수행하지 않았다.
-- 2026-11-14: App Tools의 `app_tools_pipe_path`와 `caller_thread_id`는 사용자가 추측해 채울 값이 아니라 앱이 제공한 실행 문맥에서 Codex가 설정·검증한다는 운영 원칙을 분명히 했다. 로컬 설정 값은 출력·증거에 남기지 않고 release `doctor`가 native pipe, 57개 도구, 실제 caller 읽기를 통과했음을 새 증거로 기록했다. 설정 프로젝트는 현재 앱 프로젝트 등록부에 없어 `/new`가 막혀 있다.
-- 2026-11-14: 결과 파일 경로를 상대경로로 전달했을 때 프로젝트와 첨부 캐시의 대체 위치를 잘못 각각 누락으로 셀 수 있어 프로젝트 우선·캐시 대체 탐색으로 수정했다. 제외된 파일은 보고 한도 내 파일명·사유를 알리고, Discord 발신은 각 outbox 항목 상태를 저장해 `/status`에 표시한다. 재시작 복구는 `sending` 항목만 불확정 처리하고 미시작 `pending` 항목은 보존해 이어 보낸다. 질문은 commentary/final 본문으로 전달하지만 확인한 App Tools schema에는 별도 `waitingOnInput` 신호가 없어 질문 대기 상태로 분류하지 않는 제약을 문서에 반영했다.
-- 2026-11-14: Ctrl+C 시 새 작업 접수를 멈추고 Gateway를 닫은 뒤 활성 작업을 20초까지 기다리는 bounded drain을 추가했다. 남은 영속 관찰은 재시작할 수 있으나 모든 callback의 완전한 drain은 미완성이다.
-- 2026-11-14: PE import 검사에서 MSVC CRT DLL이 확인되어 `.cargo/config.toml`에 `x86_64-pc-windows-msvc`용 static CRT를 고정했다. 새 release import에는 Windows 시스템 DLL만 있다. 적용 후 기본/probe 테스트 26/27개, `fmt --check`, 전체 target check와 기본/probe clippy, release build·help·read-only doctor가 통과했다. Discord Gateway·메시지 왕복은 시작하지 않았고 [후속 release 증거](../tests/evidence/rust-stage-b-release-followup.json)에 값 없는 결과를 저장했다.
-- 2026-11-14: App Tools `list_threads` history cursor를 따라 비보관 Codex 세션 전체를 페이지 조회하도록 바꿨다. 페이지별 mutex를 해제하고 thread ID를 중복 제거하며 반복 cursor와 비정상 요약은 거절한다. production `AppToolsClient` 경로를 read-only doctor에서 확인해 9페이지·440개 요약·프로젝트 세션 2개를 읽었다. 기본/probe 테스트는 28/29개로 늘었고, 최신 Windows x86_64 MSVC static CRT release build·help·doctor와 PE import 확인이 통과했다. 실제 Discord Gateway나 메시지 발신은 하지 않았다.
-- 2026-11-14: 운영 설정을 TOML 한 곳으로 제한하기 위해 로깅 필터의 `RUST_LOG` 환경변수 읽기를 제거했다. 채널/DM 접근 정책과 프로젝트·호스트별 세션 필터의 자동 시험을 추가해 기본/probe 테스트가 32/33개로 늘었다. 형식·전체 target check와 기본/probe clippy가 통과했다.
-- 2026-11-14: 최신 소스의 Windows x86_64 MSVC static CRT release build·help·read-only doctor와 PE import를 다시 확인했다. doctor는 9페이지·440개 history 요약과 실제 caller 읽기를 통과했다. 3회 doctor 측정은 472–5304ms wall time, 16–47ms process CPU, 25ms working-set sampling 기준 최대 13.84 MB를 기록했다. 이는 doctor 비용만 측정하며 Gateway idle/work 성능은 미측정으로 남긴다. [후속 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: `/sessions`의 15개 단위 표시를 순수 함수로 분리해 페이지 경계·중복 제목의 세션 ID·다음/이전 링크를 시험했다. 앱 프로젝트 ID와 `create_thread` 응답에서 세션 ID를 찾는 경로도 시험했다. 기본/probe 테스트가 35/36개 통과했다. 최신 소스를 Windows x86_64 MSVC static CRT로 다시 빌드하고 release help·doctor·PE import를 확인했다. doctor는 9페이지·440개 요약과 실제 caller 조회를 통과했고, 3회 성능 측정은 418–601ms wall time, 31–47ms process CPU, 약 13.9 MB sampled peak working set을 기록했다. Gateway idle/work 성능과 실제 Discord 왕복은 계속 미검증이다.
+## 2026-11-18 — 진행 브리핑과 세션 미선택 왕복 검증 완료
 
-- 2026-11-14: 결과 outbox에 확정 실패 `failed` 상태를 추가했다. 로컬 파일 준비 실패와 명시적 4xx 거부는 실패, 네트워크 결과가 불명확하거나 5xx·408·425면 `uncertain`으로 저장하고 자동 재전송하지 않는다. Serenity가 rate limit 재시도를 처리한다. 구형 outbox 테이블은 기존 행을 보존해 마이그레이션한다. 기본/probe 테스트 37/38개, 전체 check·clippy, Windows x86_64 MSVC static CRT release·help·read-only doctor·PE import가 통과했다. Discord Gateway/발신은 실행하지 않았다.
-- 2026-11-14: outbox 실패 분류의 HTTP 경계 테스트를 추가해 기본/probe 38/39개가 통과했다. `cargo fmt --check`, 전체 target check, 기본/probe clippy도 통과했다. 최신 Windows x86_64 MSVC static CRT release를 다시 빌드하고 help·read-only doctor·PE import를 재확인했다. doctor 3회는 9페이지/440개 history 조회를 통과했다. Discord Gateway와 실제 발신은 실행하지 않았다.
-- 2026-11-14: `doctor`에 Discord read-only GET 진단을 추가했다. 봇 인증·Gateway session limit·허용 서버 채널 가시성을 확인하고, 쓰기 권한·DM 도달성·privileged intent는 확인하지 않는다고 출력한다. 현재 로컬 설정의 Discord bot-auth 요청은 HTTP 401을 반환했다. 토큰 값은 출력·증거에 넣지 않았고 Gateway·메시지 발신도 하지 않았다. 기본/probe 테스트 38/39개와 전체 check/clippy가 통과했다.
-- 2026-11-14: 최신 source로 Windows x86_64 MSVC static CRT release를 다시 빌드했다. `--help` 통과, PE imports는 Windows 시스템 DLL만 포함, 크기는 16,009,728 bytes다. 같은 release `doctor`는 App Tools/caller/history 9페이지·440건을 통과했으나 Discord GET `/users/@me`에서 HTTP 401을 받아 exit 1을 반환했다. 채널 확인은 건너뛰었고 Gateway·메시지는 사용하지 않았다. 3회 doctor는 715–836ms, 17.6–17.7 MB sampled working set을 기록했다.
-- 2026-11-14: `doctor`가 인증된 경우 guild roles·bot member roles·채널 overwrite를 read-only GET으로 읽어 일반 채널과 thread의 `VIEW_CHANNEL`, 해당 `SEND_MESSAGES` 권한, `ATTACH_FILES`를 계산하도록 확장했다. Full Access는 대상 세션별 설정을 App Tools read-only API에서 조회할 수 없어 확인 필요로 표시한다. 마지막 실증 bundle·날짜·시작 문맥도 doctor에 기록한다. text/thread 권한 계산 단위 시험을 추가해 기본/probe 40/41개, fmt·전체 target check·기본/probe clippy가 통과했다. 새 Windows x86_64 MSVC static CRT release는 16,223,232 bytes이며 PE import는 Windows 시스템 DLL만 포함한다. release doctor는 앱 pipe·57개 도구·caller·9페이지/440개 history를 통과했으나 Discord 인증 HTTP 401로 채널 권한 API를 실행하지 못했다. Gateway·명령 등록·메시지 전송은 하지 않았다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: graceful shutdown에서 ready/message/interaction_create handler 진입을 TaskTracker guard로 추적한다. 종료 전에 진입한 콜백은 drain이 기다리고 종료 후 진입은 거절하며, unit test가 해당 경계를 확인한다. 기본/probe 테스트 41/42개, fmt·전체 target check·기본/probe clippy가 통과했다. 최신 Windows x86_64 MSVC static CRT release(16,223,744 bytes, PE imports는 Windows 시스템 DLL만 포함)와 help를 확인했다. release doctor 3회는 App Tools 57개 도구·caller·9페이지/440개 history와 Full Access 미확인 안내를 통과했으며 Discord GET 인증은 매번 HTTP 401이었다. Gateway는 시작하지 않았다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 요청 복구를 보강했다. 재기동 시 첨부 수신/앱 전송 전 `receiving_attachments`·`received`는 `failed`, 외부 `create_thread` 호출 직전의 `creating`은 `uncertain`으로 정리해 요청을 재생하지 않는다. 세션 생성 후 관찰 기준점을 저장하지 못하면 생성 ID와 함께 불확정으로 중단한다. 기존 `sending`/`observing`의 관찰은 같은 입력을 다시 보내지 않고 재개한다. `/status`는 요청 상태를 한국어로 설명한다. 대기 outbox는 GET으로 channel/DM 수신자를 확인해 현재 허용 목록에 없거나 403/404로 접근 불가한 대상을 실패 처리하고, 일시적 조회 실패 시 대기 상태로 남긴다. 기본/probe 44/45개 테스트, fmt·check·clippy가 통과했다. Windows x86_64 MSVC static CRT release 16,262,656 bytes, PE imports 시스템 DLL만, help 통과. release doctor 3회는 App Tools·caller·9페이지/440개 history를 통과했으나 Discord 인증은 HTTP 401이었다. 실제 Gateway·메시지·강제 종료 장애 주입은 하지 않았다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 재시작 시 DB 메타데이터에 참조되지 않는 첨부 캐시 파일을 정리해 메타데이터 기록 전에 프로세스가 종료된 다운로드가 용량 한도에 누적되지 않게 했다. DB가 참조하는 파일은 보존하고 링크 및 캐시 루트 밖 경로는 정리 대상에서 제외한다. 새 단위 시험을 포함해 기본/probe 테스트 45/46개, check·clippy·fmt가 통과했다. Windows x86_64 MSVC static CRT release는 16,326,144 bytes이며 SHA-256 `1A8F10E371619692C4BEEEC35D628C9A7E1CF41F142E763B5256F6135392EB4C`다. 새 release doctor는 현재 앱 문맥에서 갱신한 로컬 TOML로 native pipe·57개 도구·실제 caller 조회·history 9페이지/440개를 통과했다. 로컬 Discord 자격 증명은 HTTP 401을 반환했고 프로젝트 루트 등록은 false였다. Gateway·메시지는 시작하지 않았다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 저장소의 첨부 경로 조회가 기록된 입력 파일을 참조 집합에 포함하는 단위 시험을 추가했다. 기본/probe 테스트 46/47개, check·clippy·fmt가 통과했다. 최신 Windows x86_64 MSVC static CRT release는 16,326,144 bytes, SHA-256 `F592232A86769C0BE24982A454EF71A40B252512108B945070070675B349BAF0`이며 help가 통과했다. doctor는 App Tools native pipe·57개 도구·현재 caller와 history 9페이지/440개를 읽었지만 Discord 인증은 HTTP 401, 프로젝트 등록은 false였다. 새 release doctor 3회는 658–1282ms wall time, 47–78ms CPU, 약 16.8–16.9 MiB sampled working set을 기록했다. Gateway·메시지는 시작하지 않았다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 사용자가 로컬 Discord 토큰을 갱신한 뒤 read-only release `doctor`가 bot 인증과 Gateway endpoint를 통과했다. 허용 guild channel 1개에서 보기·발신·첨부 권한을 확인했고 설정된 DM 수신자 1명은 값 없이 개수만 기록했다. doctor 3회는 1949–4201ms wall time, 62ms CPU, 약 17.3–17.4 MiB sampled working set이었다. App Tools pipe·57개 도구·caller·history 조회도 통과했다. 프로젝트 루트는 여전히 앱에 등록되지 않아 `/new`는 막혀 있으며 DM 접근·MESSAGE_CONTENT intent·Gateway·메시지 왕복은 미검증이다. 토큰·ID는 증거에 기록하지 않았다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 사용자가 승인한 대로 Desktop에 `discodex` 프로젝트를 만들고 `C:\Users\Moon\projects\discodex`를 등록했다. 앱이 폴더 신뢰를 요청했고 사용자가 승인했다. release `doctor`를 다시 실행해 exit 0과 설정 루트의 정확한 프로젝트 등록 일치를 확인했다. App Tools·caller/history 조회와 Discord GET 인증·Gateway endpoint·허용 채널 권한도 통과했다. 프로젝트 생성·Discord 명령/메시지 왕복, DM 접근, `MESSAGE_CONTENT` intent는 아직 미검증이다. 세션 ID·프로젝트 ID·Discord ID·토큰은 기록하지 않았다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 증거에 기록한 SHA와 일치하는 x64 MSVC release로 `run`을 시작했다. Discord Gateway Identify가 `MESSAGE_CONTENT`를 포함해 성공했고 `/sessions`, `/use`, `/new`, `/send`, `/status` 전역 명령 등록 로그를 확인했다. 이 시점까지 입력이나 메시지 발신은 없었다. 실제 허용 채널·DM 왕복을 진행한다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 사용자가 원격에서 합성 `/new` 테스트 두 건을 실행했다. 이전 release는 생성된 세션이 즉시 history 목록에 나타나지 않아 요청을 불확정 처리했고, observer도 `create_thread` 초기 입력 형식을 인식하지 못했다. 원격 history에는 프로젝트 세션 두 개와 완료 turn이 있었고, marker 답변도 확인했다. `/new`는 생성 응답의 세션 ID를 즉시 선택하도록, history observer는 `create_thread`의 `<input>`도 비교하도록 수정했다. 기본 48·probe 49 테스트, check·clippy·fmt가 통과했다. 수정 release 재시작은 입력을 재전송하지 않고 기존 요청 관찰을 복구해 outbox 결과 두 건의 Discord ACK를 받았다. 두 기존 요청은 수정 전 바이너리로 실행돼 기본 세션 자동 선택은 live 확인하지 못했다. Desktop은 사용자의 의사에 따라 재시작하지 않았다. 일반 메시지/DM 왕복 및 첨부 시험은 남았다. [최신 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 사용자가 허용 guild channel에서 선택한 `discodex stage C test` 프로젝트 세션으로 일반 텍스트 입력을 보내고 답변을 받았다. Bridge DB read-only 조회에서 요청 완료·outbox 전달 및 Discord ACK를 확인했고, App Tools history에서도 요청 입력·완료된 turn·선택 세션 일치가 확인됐다. 첫 일반 채널 텍스트 왕복은 통과로 기록했다. 등록 DM과 첨부/이미지 왕복은 남았다. [후속 release 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 사용자가 등록 DM에서 동일한 전용 프로젝트 테스트 세션을 선택하고 합성 텍스트를 보냈다. Bridge DB를 read-only로 조회해 DM 요청 완료, 전용 프로젝트 세션 ID 일치, 일반 채널이 아닌 DM 경로, 답변 outbox delivered 및 Discord ACK를 확인했다. 허용 채널과 등록 DM 텍스트 왕복이 각 1건 통과해 단계 B를 완료했다. 첨부·이미지 왕복과 최신 코드의 `/new` 기본 세션 자동 선택은 남았다. [후속 release 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 수정 release에서 사용자가 허용 채널의 `/new`에 합성 marker prompt를 보내 새 프로젝트 세션을 만들었다. 이어 같은 채널에 보낸 일반 메시지도 같은 세션 ID에서 처리됐다. Bridge DB read-only 조회에서 기본 세션 선택이 새 세션 ID와 일치하고 두 요청이 완료됐으며 각 marker와 Discord 전달 ACK가 확인됐다. 최신 코드의 `/new` 자동 선택을 live 검증했다. 파일·이미지 왕복이 남았다. [후속 release 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 합성 텍스트·PNG 첨부를 같은 프로젝트 세션에 보냈다. Bridge가 파일 2개를 캐시했고 App Tools 답변에서 텍스트 marker와 이미지 사분면 색을 확인했으며 `target/discodex-stage-d-result.txt`가 요청한 내용으로 생성됐다. 첨부 경로의 `<...>`가 이력에서 XML entity로 이스케이프되는 것을 발견해 관찰기에 1회 해제를 추가했고, 기본/probe 테스트 49/50개와 check·clippy가 통과했다. 최종 답변은 n-files URL만 포함해 파일을 Discord 첨부로 전달하지 못했다. 사용자는 n-files가 독립 서버 설정이므로 앱 연동을 원하지 않는다고 명시했고, URL 매핑 코드를 제거했다. 결과 파일 Discord 첨부는 앱의 로컬 파일 경로 출력으로 이어서 확인한다. [후속 release 증거](../tests/evidence/rust-stage-b-release-followup.json).
-- 2026-11-14: 사용자가 파일 첨부 기능은 유지하되 Codex 답변에 포함된 경로나 파일 링크를 Discodex가 자동 처리하지 않도록 요청했다. `/file path` Discord slash 명령을 추가해 프로젝트 루트 안의 실제 파일 하나(최대 25 MiB)를 사용자가 직접 요청했을 때만 현재 대화에 첨부한다. 명령은 브릿지에서만 처리하고 Codex tool/prompt로 노출하지 않는다. 프로젝트 밖 경로·URL·디렉터리는 거부한다. 기존 자동 로컬 파일 탐색·업로드 코드를 제거했으며 구버전 DB의 대기 파일 항목도 발신하지 않고 실패 처리한다. n-files 연동은 범위 밖이다. 자동 경로 제한 시험과 새 slash 명령의 Discord 실연결 검증이 남았다.
-- 2026-11-14: 새 Windows x64 release에서 read-only `doctor`와 `--help`를 통과했고 Gateway에 연결해 여섯 slash 명령(`/sessions`, `/use`, `/new`, `/send`, `/status`, `/file`)을 등록했다. 기본/probe 테스트 48/49개, fmt, 전체 target check, 기본/probe clippy도 통과했다. 결과 파일 marker는 로컬에서 확인했다. `/file`로 Discord에 실제 파일 첨부하는 왕복은 아직 실행하지 않았다. [이번 `/file` 증거](../tests/evidence/rust-stage-d-file-command.json).
-- 2026-11-14: `/file` 발신을 Bridge SQLite에 interaction ID·요청자·대상 대화·파일·Discord 메시지 ID·상태로 기록한다. 중복 interaction은 두 번째 첨부를 보내지 않는다. 재시작 때 업로드 전 중단은 실패, 업로드 중 중단은 불확정으로 남기고 재전송하지 않는다. `/status`는 최근 명시 파일 전달 상태를 함께 표시한다. 기본/probe 테스트는 51/52개로 늘었으며 중복·ACK 기록·복구 상태 시험이 통과했다. 테스트 전용 하위 프로세스를 `sending` 상태에서 비정상 종료한 뒤 부모 프로세스가 SQLite를 다시 열어 복구하는 실험도 통과했다. Windows x64 release는 16,404,480 bytes이며 SHA256 `1B8F0456FB112DD8E1529C45D2720848AAF98BA21C1002A47A5B30824E05C0A7`이다. 새 release read-only doctor와 Gateway 연결·여섯 slash 명령 등록이 통과했다. 실제 `/file` Discord 업로드 왕복은 아직 미검증이다. [요청 파일 복구 증거](../tests/evidence/rust-stage-e-requested-file-recovery.json).
-- 2026-11-14: 현재 Windows x64 release PE를 검사해 x86-64/PE32+와 Windows 시스템 DLL 7개 import만 확인했다. SQLite·OpenSSL·MSVC runtime DLL import가 없고, Gateway 실행 중 자식 프로세스도 관찰되지 않았다. 새 release `doctor`, `--help`, Gateway 연결과 slash 명령 등록을 함께 기록했다. 깨끗한 별도 Windows 머신과 실제 `/file` 업로드 시험은 남았다. [release 의존성 증거](../tests/evidence/rust-stage-f-release-dependencies.json).
-- 2026-11-14: 사용자가 실행 중인 봇에서 `/file` 첨부를 열어 합성 파일의 `DISCODEX-RESULT-OK` marker를 확인했다. 첨부 경로는 `target/discodex-stage-d-result.txt`이며 로컬 파일 내용과 일치한다. Discord ID·메시지 ID·토큰은 기록하지 않는다. [사용자 확인 기록](../tests/evidence/rust-stage-d-file-roundtrip-user-reported.json).
-- 2026-11-14: 사용자가 예전 Discodex 버전의 Discord slash 명령이 남아 있음을 발견했다. 등록 코드가 현재 명령만 추가·수정하고 삭제는 하지 않는 원인이었다. 시작 시 현재 봇 애플리케이션의 전역 명령 전체를 여섯 정본 명령으로 교체하도록 변경했다. 다른 애플리케이션의 명령과 서버별 명령은 바꾸지 않는다. Windows x64 release 빌드 후 봇을 재시작했고, Discord API의 일괄 교체 응답에 정본 명령 6개가 돌아왔다. 최신 release도 Windows 시스템 DLL 7개만 import하며 실행 중 Gateway 직접 자식 프로세스가 없다. 새 봇은 계속 실행 중이며, Discord 클라이언트에서 보이는 명령 목록 확인은 사용자에게 남아 있다. [전역 명령 교체 증거](../tests/evidence/rust-stage-b-global-command-replacement.json), [최신 release 증거](../tests/evidence/rust-stage-f-current-release.json).
-- 2026-11-14: 요구사항 검증표의 V03·V07·V10 상태를 Discord·프로젝트 세션 최신 왕복 증거에 맞췄다. V07의 과거 “프로젝트 미등록” 상태는 Desktop 등록과 `/new` 3건 성공 뒤에도 남아 있었으므로 바로잡았다. 8.11절의 현재 프로젝트 등록 제한 문구도 해결된 상태로 정정했다. V11~V38마다 확인한 범위와 미실행 항목을 구분해 기록했다.
-- 2026-11-14: 검증 근거를 다시 대조해 V10의 “Discord 왕복과 same-turn steer” 서술이 서로 다른 시험을 한 결과처럼 읽힐 수 있음을 발견했다. 허용 채널·DM 왕복은 확인됐지만 steer는 Rust App Tools 단독 시험뿐이며, Discord steer·대화 간 동시 입력·앱 직접 입력 경합은 미실행으로 정정했다. 남은 수동 체크리스트는 이미 만든 합성 `/new` 테스트 세션을 재사용해 추가 세션이나 파일을 만들지 않도록 입력 marker와 절차를 구체화했다.
-- 2026-11-14: V15를 다시 확인해 Bridge의 세션 소유권 단위 검사가 같은 대화의 steer를 허용하고 다른 대화의 활성 세션 점유를 차단하는 것을 코드와 시험 사례에서 확인했다. 구현·단위 검사와 실제 다중 DM/채널 왕복을 분리해 “부분 통과”로 정리했으며, live 응답 귀속 검증은 남겼다.
-- 2026-11-14: 구버전 slash 명령 잔류 원인을 구분하기 위해 Discord 명령 registry를 읽기 전용으로 조회했다. bot identity는 확인됐지만 현재 global command list GET이 HTTP 403 / Discord 40333 `internal network error`로 실패해 서버별 command list까지 조회하지 못했다. 등록 변경은 하지 않았으며 Discord `/` 메뉴에서 명령·앱 이름을 확인하는 절차를 유지한다. [조회 기록](../tests/evidence/rust-stage-b-command-registry-read.json).
-- 2026-11-14: Serenity 0.12.5 문서에서 전역 명령이 클라이언트의 slash 명령 목록에 반영되기까지 최대 1시간 걸릴 수 있음을 확인했다. 구명령 수동 확인은 즉시 실패로 판정하지 않고 반영 대기 뒤 수행하도록 체크리스트를 보완했다. [전역 명령 전파 안내](https://docs.rs/serenity/0.12.5/serenity/model/application/struct.Command.html#method.create_global_command).
-- 2026-11-14: 운영 프로세스 인수를 다시 확인했다. 최신 release는 실행 파일 옆 기본 설정 대신 `--config .\\target\\debug\\discodex.toml`을 사용 중이므로 재기동 시 같은 인자를 유지해야 한다. 인수 경로를 비밀값 없이 release 증거와 남은 검증 체크리스트에 기록했다.
-- 2026-11-14: 요청·App Tools 이력 연결을 대조했다. Bridge가 Discord 요청 ID·원문·cursor는 저장하지만, 관찰한 app input item ID는 저장하지 않아 재시작 때 prompt 재검색에 의존했다. 현재 source에 input item ID 영속화와 recovery 시 input/turn ID pinning을 추가했다. 전용 합성 세션의 기존 history에서 `functionCallOutput` 3건을 read-only로 검사했으며 top-level에 host item ID·name·namespace·output·type만 있고 sample에는 native callId가 없었다. 동일 prompt와 앱 직접 입력의 초기 경합은 여전히 미실증이며, V03도 이를 명시했다. [관찰 증거](../tests/evidence/rust-stage-e-observed-input-persistence.json).
-- 2026-11-14: input item ID 영속화 수정본을 현재 봇을 건드리지 않도록 `target/candidate`에 x64 MSVC release로 빌드했다. 빌드는 10m20s 만에 성공했고 SHA256 `9FDA22E94658149A993054D4A178705C5597EBEC9CA47EBEE8A18B5BC595341F`이다. 기존 release는 계속 실행 중이며 후보는 아직 실행·실 Discord 검증하지 않았다. [후보 증거](../tests/evidence/rust-stage-e-observed-input-persistence.json).
-- 2026-11-14: source 리뷰에서 cursor 뒤 exact prompt가 여러 항목과 일치해도 첫 항목을 택하는 위험을 확인했다. 같은 본문 후보가 하나일 때만 연결하고 여러 개면 원래 Discord 대화에 귀속 모호성을 알린 뒤 자동 답변 전달을 멈추도록 보강했다. 기존 사용자 live release는 유지하고 수정 후보에서 컴파일 확인 후 사용자 확인을 기다린다. 동일 본문 충돌 시나리오는 아직 실증하지 않았다.
-- 2026-11-14: 모호 prompt 처리와 input item ID 영속화를 포함한 x64 MSVC 후보 release를 `target/candidate`에 빌드했다. 컴파일 검사와 release 빌드는 통과했고, 파일 크기 16,404,992 bytes·SHA256 `6871A26107CB6F6770D511EC21001B8C475A6D04166AC849D3BF434C59185704`이다. 자동·Discord 테스트는 실행하지 않았고, 기존 Gateway는 계속 실행 중이며 후보는 아직 시작하지 않았다. [후보 증거](../tests/evidence/rust-stage-e-observed-input-persistence.json).
-- 2026-11-14: 모호 귀속을 시간 초과와 구분할 수 있도록 `correlation_ambiguous` 요청 상태를 추가했다. `/status`, 재시작 관찰 복구, 세션 점유 재구성이 이 상태를 유지하도록 연결하고 수정 후보를 다시 빌드한다. 실제 같은 prompt 충돌 동작은 계속 사용자 검증 대기다.
-- 2026-11-14: `correlation_ambiguous` 상태 추가를 포함한 후보를 x64 MSVC release로 재빌드했다. 컴파일 검사·release 빌드 통과, 크기 16,404,992 bytes·SHA256 `80ED537659CE0675819B6D7EB373726CEEF0E97507AACF9D101F2E4E48232D7B`. 자동/Discord 테스트는 하지 않았고 후보는 미실행, live PID 9976은 유지 중이다. [최종 후보 증거](../tests/evidence/rust-stage-e-observed-input-persistence.json).
-- 2026-11-14: 후보 PE header는 AMD64/PE32+이며 import descriptor 8개를 확인했다. import는 Windows system DLL/API-set 이름으로 분류되고 외부 MSVC CRT import는 없음을 후보 증거에 추가했다. 수정 후보는 실행하지 않았다.
-- 2026-11-14: 최신 후보 source에 `cargo clippy --locked --bin discodex --target x86_64-pc-windows-msvc --target-dir target/candidate -- -D warnings`를 실행해 경고 없이 통과했다. Discord·앱 접속이나 테스트는 하지 않았다. [후보 증거](../tests/evidence/rust-stage-e-observed-input-persistence.json).
-- 2026-11-14: 전용 synthetic 세션의 history를 read-only로 집계했다. 입력 item 후보는 `functionCallOutput` 16건이고 `userMessage`는 0건이므로 item type만으로 Discord 입력과 Desktop 직접 입력을 구분할 근거가 없다. 엄밀한 출처 상관은 계속 미확증이며 후보의 ambiguous-match 차단을 유지한다. 콘텐츠·세션 ID는 기록하지 않았다.
-- 2026-11-14: 설정 초기화 안내가 Desktop pipe·caller 값을 사용자가 직접 찾아 입력하는 것처럼 읽힐 수 있어 문구를 고쳤다. `init`은 두 값을 비워 두고, 사용자가 현재 Desktop 세션의 Codex에게 앱 제공 연결 문맥을 설정에 기록해 달라고 요청하도록 안내한다. `doctor` 누락 오류도 같은 절차를 안내한다.
-- 2026-11-14: Desktop 연결값을 사용자가 직접 입력하는 것으로 오해하지 않도록 init·doctor 안내를 수정하고 x64 MSVC 후보를 갱신했다. fmt, clippy, check, release 빌드가 통과했으며 새 PE는 Windows system DLL/API-set 8개만 import하고 외부 MSVC CRT import가 없다. 파일 크기는 16,404,992 bytes, SHA256은 `4CB29F3709FF6A5FA9D45422E0679652E0F1F3B8ACB6AB01BA7C431204E21C13`이다. 자동 테스트·Discord 메시지는 보내지 않았고 실행 중인 Gateway는 유지했다. [후보 증거](../tests/evidence/rust-stage-e-observed-input-persistence.json).
-- 2026-11-14: 설정 입력원과 프로세스 실행 경계를 소스에서 확인했다. 기본 release 설정은 TOML만 읽고, 환경 모듈 호출은 `--config`/실행 파일 경로 결정에 한정된다. App Tools child process는 `probe` feature, 강제 종료용 child process와 테스트 환경변수는 `#[cfg(test)]` 아래에 있다. 기본 배포 실행 파일은 별도 child process를 시작하지 않는다. [정적 감사 근거](../tests/evidence/rust-stage-f-source-audit.json).
-- 2026-11-14: 이전 봇 명령 잔류가 전역 scope 외에 guild scope에도 있을 수 있어 정리를 확장했다. 최신 후보는 허용 채널에서 조회한 guild들에 한해 현재 애플리케이션의 guild-scoped command set을 빈 목록으로 교체한다. 다른 앱과 설정에 없는 guild는 변경하지 않으며 API 실패는 경고 후 Gateway를 계속 시작한다. fmt, check, clippy, release 빌드가 통과했고 후보 PE imports 8개는 Windows system/API-set뿐이다. 크기 16,433,152 bytes, SHA256 `7A43382C20A85FAD16983993C3BE48A6E1BF6263CC2184C770EF15C8D79DFA3F`. 후보 미실행, live PID 9976 유지, 자동 테스트·Discord 메시지 미실행. [후보 증거](../tests/evidence/rust-stage-e-observed-input-persistence.json).
-- 2026-11-14: read-only Bridge DB 집계에서 completed request 7건, delivered outbox 9건, delivered /file 1건, active session owner 0건을 확인했다. 기존 Gateway PID 9976을 Ctrl+C로 정상 종료하고 최신 후보를 같은 설정·데이터로 PID 2492에서 시작했다. Ready log는 Gateway 연결, 전역 명령 6개 교체, 허용 guild 1곳의 서버 명령 초기화를 확인했다. 테스트 메시지는 보내지 않았다. 메뉴 표시와 후보 메시지 왕복은 사용자 확인 대기. [실행 증거](../tests/evidence/rust-stage-e-observed-input-persistence.json).
-- 2026-11-14: 사용자가 실행 중인 후보(PID 2492, SHA256 `7A43382C20A85FAD16983993C3BE48A6E1BF6263CC2184C770EF15C8D79DFA3F`)에서 `/file` 첨부 내용 `DISCODEX-RESULT-OK`를 확인했다. 후보의 `/file` 실 Discord 왕복은 통과로 갱신했으며 Discord 메뉴 표시와 일반 메시지 왕복은 계속 사용자 확인 대기다. 토큰·Discord ID·메시지 ID는 기록하지 않는다. [사용자 확인 기록](../tests/evidence/rust-stage-d-file-roundtrip-user-reported.json), [남은 체크](../tests/evidence/manual-remaining-checks.md).
-- 2026-11-14: 최종 답변 분할 전송에서 앞 조각이 실패·불확정 상태여도 뒤 조각이 계속 발신될 수 있는 outbox 경로를 수정했다. 앞선 terminal text chunk가 미확정이면 같은 답변의 이후 chunk를 `failed`로 막고 자동 재전송하지 않으며, 진행 알림과 파일 항목은 분리했다. 관련 outbox 단위 검사 6개, fmt, Windows x64 check·clippy, release 빌드와 PE import 검사가 통과했다. 새 `target/candidate-next`는 SHA256 `9FE3E7271957F2BC1BAA9D1B69FD9819C300B0317C9A76D1E9A1531327827636`이며, 사용자가 현재 봇을 시험 중일 수 있어 PID 2492는 교체하지 않았다. [후보 증거](../tests/evidence/rust-stage-e-terminal-chunk-ordering.json).
-- 2026-11-14: GOAL의 probe all-targets Clippy를 추가 대조해 `probe` feature가 사용하는 `history::observe_prompt`의 조건부 컴파일 오류를 발견했다. 헬퍼를 `test`와 `probe` feature에서 컴파일하도록 고쳤다. 최종 source에서 기본 테스트 53개·probe 테스트 54개, 기본/probe all-targets check·Clippy와 fmt가 통과했다. 갱신 release 후보는 크기 16,450,560 bytes, SHA256 `865C48407AE2B4637225EC2CA76C539A8EF3936942F6A73E6526802987316C39`이며 AMD64/PE32+·Windows system/API-set imports 8개다. PID 2492는 그대로 유지하고 새 후보는 시작하지 않았다. [최종 후보 증거](../tests/evidence/rust-stage-e-terminal-chunk-ordering.json).
-- 2026-11-14: `target/candidate-next`의 read-only `doctor`를 기존 로컬 TOML로 실행해 App Tools native pipe·57개 도구·프로젝트 등록·실제 caller/history를 재확인했고, Discord 인증·Gateway endpoint·허용 채널 권한도 통과했다. DM 접근과 privileged intent 검사는 실행하지 않았으며 앱/Discord 메시지를 보내지 않았다. 출력에서 ID·비밀값은 증거에 남기지 않았다. [후보 doctor·검사 증거](../tests/evidence/rust-stage-e-terminal-chunk-ordering.json).
-- 2026-11-14: 후보 전환 전 상태를 read-only로 다시 확인했다. PID 2492는 기존 `target/candidate` 바이너리로 실행 중이며 Bridge DB에는 완료 요청 7건·전달 outbox 9건·전달 `/file` 1건·활성 session owner 0건이 있다. 현재 봇은 사용자 메뉴·일반 메시지 확인을 위해 유지하고 새 후보는 아직 시작하지 않았다. [현재 상태 스냅샷](../tests/evidence/rust-stage-e-terminal-chunk-ordering.json).
-- 2026-11-14: 사용자가 현재 봇의 slash 메뉴와 일반 메시지 왕복이 잘 됐다고 확인했다. `/file` marker `DISCODEX-RESULT-OK` 확인과 함께 사용자 보고로 기록했으며, 메뉴·일반 메시지는 독립 Bridge DB delta가 관찰되지 않았다. 이전 봇 명령이 함께 보인다는 보고도 남겼다. 현재 코드는 이 Discord 애플리케이션의 전역 명령과 허용 guild 명령만 교체한다.
-- 2026-11-14: 코드 검토에서 허용 목록 철회·잘못된 채널 ID처럼 claim 전 실패하는 outbox 항목은 `pending` 상태인데 실패 기록 SQL이 `sending`만 갱신하는 것을 발견했다. 실패 상태 전이를 `pending`과 `sending`에 허용해 거부된 발신이 재시작 때 대기로 남지 않도록 수정했다. 사용자의 지시에 따라 이 수정 뒤 빌드와 테스트는 실행하지 않으며, 최종 release는 구현을 마친 뒤 한 번 빌드한다. 개발 중 실행은 README의 debug `cargo run` 절차를 사용한다.
-- 2026-11-14: 사용자의 지시에 따라 `/file` 경로에 입력 첨부 캐시를 별도로 거부하는 조건을 두지 않는다. 캐시도 프로젝트 안의 파일이면 일반 경로 규칙에 따라 첨부한다.
-- 2026-11-14: 사용자가 `/file` 경로에 별도 조건을 두지 말고 경로의 파일을 첨부하라고 요청했다. 프로젝트 루트 제한과 자체 업로드 크기 사전 검사를 없앴다. 상대 경로는 프로젝트 루트 기준이며, 절대 경로는 지정 위치를 사용하고 업로드 수용 여부는 Discord 응답에 맡긴다. 빌드와 검증은 실행하지 않았다.
-- 2026-11-14: 코드 검토에서 첨부 캐시 루트가 symlink일 때 만료 정리가 링크 대상 파일을 지울 수 있는 경로를 발견했다. 만료 정리·캐시 용량 계산·새 요청 캐시 생성에서 캐시 루트와 요청 디렉터리가 일반 디렉터리이며 캐시 루트 아래인지 확인하도록 보완했다. 빌드와 검증은 실행하지 않았다.
-- 2026-11-14: App Tools 전송 오류가 불확정일 때 중복 입력을 막는 상태만 저장하고 같은 실행에서 이력 관찰을 시작하지 않던 경로를 보완했다. 응답을 불확정으로 알린 뒤 전송을 재시도하지 않고 동일한 저장 cursor부터 관찰해, 이미 접수된 입력의 답변을 회수하도록 했다. 빌드와 검증은 실행하지 않았다.
-- 2026-11-14: 현재 소스 변경을 모아 `cargo build --release --locked --target x86_64-pc-windows-msvc`를 한 번 실행해 성공했다. 산출물은 `target/x86_64-pc-windows-msvc/release/discodex.exe`다. 테스트와 봇 실행은 하지 않았다.
-- 2026-11-14: 코드 검토에서 transient Discord destination lookup 오류가 대기 outbox를 남기지만 다음 처리가 재접속 때까지 지연되는 것을 발견했다. 15초 간격으로 pending 항목을 다시 확인하는 TaskTracker 소유 루프를 추가했다. 이 소스 변경은 직전 release 빌드 이후이며 빌드·실행은 하지 않았다.
-- 2026-11-14: `/status`가 진행 알림의 내부 음수 순번을 최종 답변 조각 번호처럼 표시하던 것을 코드 검토에서 발견했다. outbox의 `source_item_id`로 진행 알림과 최종 답변을 구분해 진행 항목은 `진행 알림`으로 표시하도록 수정했다. 빌드와 테스트는 실행하지 않았다.
-- 2026-11-14: App Tools 요청 복구에서 프로젝트에 남아 있지 않은 세션은 `session_missing`으로 저장한 뒤 소유권을 풀도록 했다. 허용 목록 철회 상태를 저장하지 못하면 잠금을 유지해 다른 대화가 같은 세션에 들어가지 않게 했고, 관찰 future가 취소되거나 panic으로 끝나도 in-memory 중복 관찰 표식이 남지 않도록 RAII guard를 추가했다. 빌드와 테스트는 실행하지 않았다.
-- 2026-11-14: 3시간 관찰 제한이 장기 작업을 영구히 놓치게 할 수 있어 종료 제한을 알림 임계치로 바꿨다. 임계치를 넘기면 요청 상태와 사용자 알림을 갱신한 뒤 30초 간격으로 계속 관찰하며, 완료 시 결과 outbox로 전달한다. 빌드와 테스트는 실행하지 않았다.
-- 2026-11-14: outbox pending 재시도와 앞서 검토한 현재 소스 변경을 포함해 Windows x64 MSVC release 빌드를 완료했다. 빌드만 수행했고 테스트·봇 실행은 하지 않았다. `/file`은 입력한 절대 경로를 그대로 허용하고 상대 경로는 프로젝트 루트 기준으로 해석하며, 별도 업로드 크기 제한이나 프로젝트 루트 제한을 두지 않는다.
-- 2026-11-14: `/file` 경로 인자를 전처리하며 앞뒤 공백을 잘라내던 처리를 제거했다. 이제 입력 문자열 그대로 경로로 해석한다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: 경로 문자열 보존 변경까지 반영한 Windows x64 MSVC release 빌드를 완료했다. 4분 29초 후 성공했으며 테스트·봇 실행은 하지 않았다.
-- 2026-11-14: 영속화 요구사항 대조에서 요청 행에 App Tools envelope `callId`가 저장되지 않고 production `run`이 필수 도구 schema를 검사하지 않는 공백을 찾았다. mutating `send_message_to_thread`·`create_thread` 호출은 실제 `callId`·caller `turnId` 저장을 먼저 끝낸 뒤 전송하며, 저장 실패는 미전송으로 구분한다. run 시작 때 필요한 도구와 호출 인자 schema를 확인한다. SQLite 구버전에는 두 trace column을 추가하는 migration을 둔다. 테스트·빌드는 하지 않았다.
-- 2026-11-14: App Tools 호출 ID 영속화와 startup schema 검증을 포함한 Windows x64 MSVC release 빌드가 성공했다. 테스트와 봇 실행은 하지 않았다.
-- 2026-11-14: 코드 검토에서 관찰된 App Tools 입력 항목·턴 ID 저장이 대상 요청 행을 실제로 갱신했는지 확인하지 않고 성공 처리되는 공백을 발견했다. 저장된 ID가 요청 행과 일치하는지 확인하고, 두 추적 ID의 영속화가 실패하면 해당 관찰에서 진행·최종 전달을 보류하도록 했다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: `/file`의 경로를 정규화한 뒤 Serenity 첨부를 준비하는 단계에서 파일 종류를 중복 확인하던 검사를 제거했다. 지정 경로는 Serenity 파일 첨부에 바로 전달하며 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: 코드 검토에서 명시 파일 발신 상태 갱신이 DB 행을 바꾸지 못해도 성공을 반환하는 경우를 발견했다. 발신 상태가 실제 저장되었거나 동일한 상태로 이미 기록됐는지 확인하도록 보완했다. 경로 처리와 첨부 동작은 바꾸지 않았으며 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: 일반 결과 outbox의 완료·실패·불확정 갱신도 DB 행을 바꾸지 못하면 성공으로 처리될 수 있음을 확인했다. 각 전이 후 저장 상태가 요청한 값이거나 같은 결과로 이미 기록됐는지 확인하도록 보완했다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: 요청 상태와 App Tools 관찰 cursor를 갱신하는 저장 함수도 요청 행이 없어 갱신되지 않은 경우를 성공으로 반환하고 있었다. 두 함수에서 예상한 요청 행이 실제 갱신되지 않으면 오류로 처리하도록 했다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: 설정 `init`의 기존 파일 검사와 쓰기 사이 경쟁을 코드 검토에서 발견했다. `create_new` 원자 생성으로 바꿔 이미 존재하는 파일·심볼릭 링크를 덮어쓰지 않도록 했다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: `doctor`가 App history DB와 observer 필수 테이블 누락을 출력만 하고 성공 종료할 수 있음을 확인했다. `thread_turns`·`thread_items`를 읽을 수 없으면 진단을 실패 처리하도록 했다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: `doctor`가 빈 Discord bot token을 표시하고도 진단 성공으로 반환해, 실제 `run`이 시작될 수 없는 설정을 준비 완료로 오인하게 했다. 토큰이 비어 있으면 read-only Discord 검사를 실패로 반환하도록 맞췄다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: `doctor`가 프로젝트 폴더 부재를 표시만 하고 성공 반환할 수 있음을 확인했다. `run`의 시작 조건과 일치하도록 폴더가 없으면 실패 처리하고, CLI 도움말의 `--config` 경로 기준 설명을 명확히 했다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: 새 프로젝트 세션 생성 뒤 기본 세션 저장에 실패하면 생성된 세션의 최종 답변 관찰까지 중단되는 경로를 발견했다. 선택 저장 실패를 안내하되 세션 소유권과 해당 요청 관찰은 계속하도록 수정했다. 테스트·빌드·실행은 하지 않았다.
-- 2026-11-14: App Tools 상태·설정 init·doctor 코드 검토 변경을 마친 뒤 `cargo build --release --locked --target x86_64-pc-windows-msvc`를 한 번 실행해 성공했다. 최종 산출물은 `target/x86_64-pc-windows-msvc/release/discodex.exe`이며, 빌드 외 테스트와 봇 실행은 하지 않았다.
-- 2026-11-14: 이후 코드 검사에서 `/new` 생성 후 기본 세션 저장 실패가 생성된 세션의 응답 관찰까지 막는 경로를 고쳤다. 따라서 직전 release 바이너리는 이 변경을 포함하지 않으며 구현 완료 뒤 최종 빌드가 필요하다. 테스트·봇 실행은 하지 않았다.
-- 2026-11-14: 세션 소유권 저장이 실패하면 `/send`는 미전달 상태와 재시도 안내를, `/new`는 생성 후 응답 관찰이 보류되어 재시작 복구 대상임을 원래 채널에 알리도록 했다. 직전 release는 이 수정 전 소스이며 테스트·빌드는 하지 않았다.
-- 2026-11-14: App Tools input/turn ID 저장이 실패하면 응답 전달을 보류하는 동작은 이미 있었지만 반복 로그만 남고 사용자에게 알려지지 않았다. 첫 실패 때 한 번만 기록·알림하고 저장 복구를 재시도하도록 했다. `/file` 경로 처리는 변경하지 않았다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 재시작 관찰 복구는 Discord `ready` 때 한 번만 시도해 App Tools 세션 조회가 일시 실패하면 봇을 재시작하거나 Gateway가 다시 연결될 때까지 대기 요청이 멈출 수 있었다. 기존 15초 재시도 루프에 미완료 요청 복구를 포함하고 이미 관찰 중인 요청은 건너뛰어, 일시 오류 뒤 자동 재개하면서 불필요한 history 전체 조회를 반복하지 않도록 했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 주기 복구가 이미 `correlation_ambiguous`인 요청을 15초마다 다시 열어 같은 알림을 반복할 수 있음을 코드 검사에서 발견했다. 한 프로세스에서는 모호 상태를 한 번 알린 뒤 주기 재시도에서 건너뛰고, 다음 실행 시작 때 다시 판단하도록 했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: pending outbox가 같은 초에 예약된 다른 턴을 `turn_id` 문자열 순으로 처리할 수 있었다. `created_at`이 같으면 SQLite 삽입 순서(`rowid`)를 사용해 예약된 전역 순서를 보존하도록 바꿨다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: App Tools 시작 검사가 호출에 필요한 필드의 이름·형식만 확인해, 앱 schema에 코드가 채우지 않는 추가 필수 인자가 생겨도 run이 시작될 수 있었다. 각 `list_projects`, `list_threads`, `read_thread`, `send_message_to_thread`, `create_thread` 호출 경로와 생성 대상 중첩 객체가 제공하는 필드 범위 안에서만 필수 인자를 요구하도록 검사했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: App Tools history의 `nextCursor`가 문자열이 아닌 값이면 종료로 간주해 첫 페이지 이후 세션을 조용히 누락할 수 있었다. 누락·null·빈 문자열만 마지막 페이지로 보고, 다른 타입은 호환성 오류로 처리한다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: `/status`의 최근 요청·결과 outbox·`/file` 조회가 초 단위 시각 동률을 ID 또는 chunk 순으로 풀어 실제 삽입 순서와 다른 항목을 고를 수 있었다. 동률이면 SQLite rowid 기준으로 가장 마지막에 저장된 상태를 표시하도록 맞췄다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 완료 직후 특정 턴의 pending outbox를 보내는 조회가 같은 시각의 진행 알림을 임의 hash 순번으로 정렬할 수 있었다. 전역 pending 조회와 같은 SQLite 삽입 순서 tie-breaker를 적용해 진행 알림과 최종 조각의 예약 순서를 보존했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 상태 폴링도 일반 App Tools 요청의 45초 제한을 사용해, pipe 응답이 지연되면 직렬 클라이언트 잠금이 steer 입력을 오래 막을 수 있었다. 상태 `read_thread` 호출과 필요 시 도구 목록 재조회에 8초 제한을 적용해 10초 폴링 주기보다 먼저 잠금을 해제하도록 했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 8초 제한만으로는 상태 조회가 이미 사용 중인 직렬 App Tools 잠금 대기열에 쌓이는 것을 막지 못했다. 상태 조회는 `try_lock`으로 클라이언트가 바쁠 때 건너뛰고, `/status`는 read-only 이력 DB 상태로 대체 표시하도록 했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 재기동 복구가 `sending` 이전에 프로세스가 종료된 요청을 앱 전송 가능 요청처럼 관찰할 수 있었다. App Tools 호출 trace 저장 전에는 `preparing_send`·`preparing_create`에 두고, 호출 ID와 `sending`·`creating` 상태를 원자적으로 함께 저장하도록 바꿨다. 새 준비 상태는 재기동 시 실패 처리하고 구버전 `sending`·`creating` 행은 trace가 비어 있어도 보수적으로 유지한다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 일부 `ChannelId::say` 응답이 명시적 mention 정책 없이 기본 동작을 사용했다. 사용자 제공 세션명·프로젝트 경로가 포함된 모든 채널 텍스트 응답을 공통 전송 경로로 바꾸고 허용 멘션을 비웠다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 사용자의 요청에 따라 `/file`에서 경로 정규화·파일 종류 사전 검사를 없앴다. 절대 경로는 그대로, 상대 경로는 프로젝트 경로에 붙여 첨부 API에 전달한다. 자체 파일 크기·프로젝트 경계 제한은 없다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: `/status`가 기본 선택 세션만 읽어, 기본값을 바꾸지 않는 `/send`의 직접 지정 대상과 앱 상태가 다르게 보일 수 있었다. 최근 요청의 대상 세션을 읽어 그 상태와 세션 ID를 표시하고, 대상이 없는 요청은 기본 세션 상태로 대체하도록 했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: App Tools 호출 trace를 저장한 뒤 pipe 연결과 frame 인코딩을 수행해, 실제 전송 전 연결 오류도 `uncertain`으로 분류될 수 있었다. 연결과 인코딩을 먼저 완료한 뒤 trace를 저장하고 pipe 쓰기를 시작하도록 순서를 옮겼다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 앱 이력의 긴 세션 제목·상태가 그대로 `/sessions`에 들어가 Discord 2,000자 응답 한도를 넘길 수 있었다. 표시 문자열의 제어 문자를 공백으로 바꾸고 제목 40자·상태 12자로 제한해 페이지 크기를 안정화했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: `init`이 설정 대상 파일을 먼저 만든 뒤 내용을 써서, 쓰기 중 오류가 나면 불완전한 파일이 남고 재실행도 막힐 수 있었다. 같은 폴더 임시 파일에 기록·동기화한 뒤 hard link로 기존 파일을 덮지 않고 공개하도록 바꿨다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 동적 앱 제목·경로·오류를 담는 일반 채널 안내와 slash 응답이 Discord 메시지 길이 한도를 넘길 수 있었다. 이 세 사용자 안내 경로만 1,850자로 제한해 API 거부를 막고, 최종 답변 분할과 파일 첨부에는 영향을 주지 않도록 했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: Discord 최종 답변의 한 조각 전송이 실패해도 상태 저장 직후 같은 배치의 후속 조각이 계속 발신될 수 있음을 코드 검토에서 확인했다. 실패 상태를 저장한 직후 기존 successor 억제 로직을 실행해 응답 꼬리만 전달되지 않게 했다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: 메시지 전송 전 세션 소유권 획득 또는 관찰 기준점 저장이 실패하면 사용자에게 미전달을 알리면서 요청 상태는 `received`로 남을 수 있었다. 두 경로 모두 요청을 `failed`로 저장하도록 보완했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: `/send`에서 Discord가 첨부 옵션 ID를 돌려줬지만 resolved attachment가 없거나 값 형식이 다르면 첨부를 조용히 생략한 채 prompt만 전달할 수 있었다. 첨부 메타데이터를 해석하지 못하면 요청을 보내지 않고 interaction 응답에 오류를 표시하도록 했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: `/new`에서 앱 호출 전 `preparing_create` 저장이 실패하면 세션 생성을 중단해도 요청은 `received`로 남을 수 있었다. 실패 상태 저장을 추가해 `/status`에서 미전달 요청이 접수 대기로 보이지 않도록 했다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 주기 복구가 미완료 요청을 재개할 때 세션 소유권을 확인하지 않아, 소유권 확보에 실패했던 `/new` 요청을 다른 대화의 소유 중에도 관찰할 수 있었다. 복구 트랜잭션에서 요청이 여전히 활성인지 확인하고, 기존 소유권을 검증하거나 동일 대화의 활성 요청 수로 복원한 뒤에만 observer를 시작하도록 했다. 소유자가 다른 대화면 혼합 방지를 위해 복구를 멈추고 상태를 `blocked_busy`로 남긴다. 테스트·빌드·봇 실행은 하지 않았다.
-- 2026-11-14: 입력 첨부 캐시 실패 뒤 `attachment_failed` 또는 `failed` 상태를 DB에 기록하지 못해도 로그가 없어 `/status`에 남은 상태를 진단하기 어려웠다. `/send`와 일반 메시지의 첨부 실패·메타데이터 저장 실패에서 상태 저장 오류를 기록하도록 했다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: `/send` 또는 `/new`의 세션 busy 안내와 함께 `blocked_busy`를 저장하지 못해도 오류가 기록되지 않았다. 두 경로에서 busy 상태 저장 실패를 로그에 남기도록 했다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: `/new` 요청이 관찰 가능해진 뒤 세션 소유권을 얻기 전 복구 루프가 같은 요청을 먼저 관찰하면 소유 횟수가 중복될 수 있었다. 새 세션 경로가 요청별 관찰 예약을 먼저 획득하고, 그 예약을 관찰 종료까지 유지하도록 해 복구 루프와의 중복 시작을 막았다. 코드 검사만 했으며 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: `/new`·`/send`의 일부 실패 처리와 장기 관찰 상태 전이에서 요청 상태 DB 저장 오류를 무시하고 있었다. 상태별 오류 문맥을 로그에 남겨 사용자 상태와 영속 상태가 어긋날 때 원인을 찾을 수 있게 했다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: Windows 경로 정규화가 `C:\`의 마지막 구분자를 제거해 drive-relative `C:`와 동일하게 취급하고 `\\?\UNC\` 경로를 일반 UNC 경로로 바꾸지 않았다. 드라이브 루트 구분을 보존하고 extended UNC prefix를 정규화해 프로젝트와 세션 경로 비교를 바로잡았다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: `doctor`가 진단 함수에 도달하기 전 운영 파일 logger를 열면서 `data/logs`를 만들고, 해당 경로 쓰기 실패가 설정·앱 진단을 막았다. `doctor`·`init`은 콘솔 logger를 사용하고 `run`·probe는 설정 경로의 파일 logger를 쓰도록 분리했다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: 초기 `doctor`가 App Tools pipe/caller 값 하나라도 비면 즉시 종료해 설정 경로·로컬 이력·Discord 상태를 함께 진단하지 못했다. 누락된 각 값을 표시하고 App Tools live checks만 건너뛰며 독립 read-only 점검을 마친 뒤 종합 오류를 반환하게 했다. 유효 연결 상태에서는 설정 프로젝트 미등록도 실패로 판정한다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: App Tools 연결은 되지만 설정한 caller thread가 다른 경우 `doctor`가 즉시 종료해 Discord·이력·프로젝트 등록 결과를 생략했다. caller 읽기 실패와 독립 진단 결과를 모아 종료 코드에 반영하도록 조정했다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: Discord 전송 결과를 받았으나 outbox의 `delivered` 상태 기록이 실패하면 항목이 `sending`에 남아 pending 조회·재시도에서 빠졌다. 모든 직렬 dispatch 진입 시 잠금 아래서 남은 `sending`을 `uncertain`으로 정리하고, 빈 pending 목록이어도 dispatcher가 호출되게 유지해 프로세스 재시작 없이도 중복 전송 없이 상태를 회수한다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-14: App Tools가 pipe 재연결 때 TOML의 갱신된 caller context를 읽어도 `tools/call` envelope와 최초 history 조회 host 필터를 그 전에 구성해 이전 thread/host 값을 보낼 수 있었다. 연결을 먼저 확립하고 재읽은 값을 호출 인자에 사용하도록 순서를 바꿨다. 빌드·테스트·앱 호출은 하지 않았다.
-- 2026-11-15: App Tools reconnect 뒤에도 `Handler`의 시작 시 caller host가 프로젝트 세션 필터와 `/status`에 사용될 수 있었다. 세션 목록은 실제 조회 host를 함께 반환하고 상태 조회는 현재 caller host를 연결에서 읽도록 바꿨다. 생성 직후 임시 요약에는 오래된 host를 기록하지 않는다. 빌드·테스트·봇 실행은 하지 않았다.
-- 2026-11-15: 복구 요청 필터가 동기 mutex guard를 wait 너머로 유지해 Windows release 빌드가 실패했다. guard를 필터링 블록 안에서 해제하도록 고친 뒤 최종 release 빌드가 성공했다. 사용하지 않는 메서드와 설정 필드에 대한 경고 두 건이 남았고 테스트·봇 실행은 하지 않았다.
-- 2026-11-15: 사용자가 `C:\Users\Moon\lectures`의 실행 파일에서 `create_thread.target` 입력 형식이 object가 아니라는 시작 오류를 보고했다. 코드 검사 결과 도구 schema의 직접 `type: "object"`만 받는 호환 검사가 JSON Schema의 type 배열·조합·로컬 참조 표현을 거부할 수 있었다. 검사기가 이 표현들을 따라가도록 수정했다. 코드만 수정했으며 실행·테스트·빌드는 하지 않았다.
-- 2026-11-15: 사용자의 요청으로 수정 소스를 Windows x64 MSVC release 빌드하고 `C:\Users\Moon\lectures\discodex.exe`를 새 산출물로 교체했다. 빌드는 4분 54초 만에 성공했고 기존 미사용 코드 경고 두 건이 남았다. 원본 산출물과 교체 파일의 SHA-256이 일치했다. 봇 실행과 테스트는 하지 않았다.
-- 2026-11-15: 사용자가 새 실행 파일에서 `list_projects` RPC error `-32602`를 보고했다. App Tools의 읽기 전용 thread 목록에서 설정한 Codex caller를 찾아 `discodex.toml`의 `caller_host_id`와 앱이 반환한 해당 thread의 host ID가 다름을 확인했다. 앞서 잘못 입력한 값이므로 `C:\Users\Moon\lectures\discodex.toml`의 그 항목만 앱 제공 값으로 수정했다. 봇 실행·빌드·테스트는 하지 않았다.
+- 최신 fast-release 브릿지 PID `2408`의 SHA-256은 `2320B3462F318A7C0F596E3FE8D815054EBBB88AB4E173EA637CF49761DE0E19`이다. App Server `0.169.0` 연결과 read-only doctor 검사를 확인했다. mock 기반 Windows 검사 75개, CLI 통합 1개, fmt·check·Clippy·fast-release가 통과했다.
+- 진행 브리핑은 완료 `phase=commentary` 본문만 정확한 thread/turn/item 귀속으로 받고, 현재 한 Discord 메시지를 최종 답변까지 수정한다. sentence splitter와 `source_part` 순번은 향후 Discord thread 안의 문장별 메시지 게시를 위해 남겼으며 실제 thread 생성·발신은 미구현이다.
+- 구현 경계를 재확인해 문장 분리와 Discord 발신 sink를 구분했다. 현재 flush는 여러 outbox 행도 한 턴 메시지로 합친다. 미래 thread 발신은 턴별 thread ID의 저장·복구와 각 행의 개별 발신/message ID 기록을 이 지점에서 연결하도록 코드 주석과 outbox 순번 검사를 보강했다. 현재 Discord 동작은 바꾸지 않았다. 관련 Rust 검사 11개와 `cargo fmt --all -- --check`가 통과했다.
+- 지정 DM에서 선택 세션으로 실행한 R2 요청은 최종 marker가 기존 진행 메시지 ID `1572303004508622981`에 수정됐고 요청 상태는 `completed`, 최종 outbox는 `delivered`였다. 해당 turn의 commentary update 행은 없으므로 새 진행 본문 전송 증거로 세지 않는다.
+- 지정 DM에서 선택 세션을 비운 뒤 일반 메시지 요청을 처리했다. App Server `0.169.0`에서 새 thread를 만들었고 `clientUserMessageId`와 실제 `userMessage` item ID가 요청 UUID로 일치했다. 기본 프로젝트에서 세션을 자동 생성·선택하고 요청을 완료했다. 실제 완료 `phase=commentary` 2개와 최종 marker 답변이 모두 Discord message ID `1572423583744000051` 하나를 사용했으며, DM을 새로고침해 최종 marker로 수정된 표시를 확인했다. 최종 outbox는 `delivered`, request/turn은 `completed`였다.
+- Discord 입력란의 기존 초안이 중복되어 실제 요청 본문에는 앞선 SS1 문자열과 여분의 `T`가 섞였다. 따라서 sessionless 경로와 귀속·편집은 입증했지만 깨끗한 단일 marker 본문 입력은 입증하지 않았다. 최종 수정 뒤에도 SQLite의 `turns.delivery_status=pending`, progress `outcome=running` 값이 남아 있어 evidence에 별도 기록했다. 검증 전 세션 선택은 진행 중 요청·turn이 없음을 확인한 뒤 원래 thread로 복구했다. [검증 증거](%LOCALAPPDATA%/discodex/evidence/progress-commentary-2026-11-18/verification.json)
+## 2026-11-18 — 한 메시지 진행 브리핑으로 정정
+
+- 사용자의 의도를 반영해 commentary 문장별 새 메시지 발신을 되돌렸다. 첫 실제 commentary에 턴별 진행 메시지 하나를 만들고 후속 commentary는 같은 Discord message ID를 수정한다. 최종 답변·실패·중단 결과도 같은 메시지를 수정하며, 확정된 수정 거절 때만 별도 outbox 메시지로 보낸다.
+- App Server의 `phase=commentary` 완료 본문과 정확한 thread/turn/item 귀속은 유지한다. raw reasoning, reasoning summary, plan, 도구 인수·실행 출력을 보내지 않는다. 재시작·중복·허용 목록·원래 목적지 검증을 유지한다.
+- source part/문장 분리 helper와 각 업데이트의 발신 행을 남겨 향후 Discord thread 안에서 문장별 메시지를 보내는 레이아웃을 추가할 수 있게 했다. 현재 thread 발신은 구현 범위가 아니다.
+- mock Discord/App Server 검사에서 일반 메시지·`/new`·`/send` 대화 분리, 한 턴의 동일 message ID 수정, 최종 답변 덮어쓰기, private payload 비노출, 오류 수정과 불확정 중복 방지를 확인했다. Windows 단위 75개와 CLI 통합 1개, fmt·check·Clippy·fast-release가 통과했다. 실제 Discord 발신과 재배포는 하지 않았다.
+
+## 2026-11-18 — DM 세션 상태와 진행 메시지 검증 정정
+
+- 처음 DM에 보낸 `X`는 이전 `/new`에서 대화에 선택해 둔 thread를 사용했다. 따라서 기본 프로젝트의 자동 세션 생성은 이 실제 왕복으로 검증되지 않았다. SQLite의 대화별 선택 상태와 요청 thread를 대조해 기존 live 기록을 정정했다.
+- `X`의 최종 답변이 진행 메시지를 수정한 것은 Discord 화면과 저장 상태에서 확인했다. 다만 그 짧은 입력에는 reasoning summary가 없어 실제 중간 요약 문구는 확인하지 못했다.
+- 중복 입력 뒤 보낸 R2 합성 요청은 단일 문장으로 접수되어 선택 세션의 도구 작업 단계까지 진행했다. 현재 문구는 일반 단계 안내이며 최종 응답·편집은 아직 대기 중이다. 첫 marker는 본문이 네 번 중복되어 `blocked_busy`였으므로 성공 검증에서 제외했다. [후속 검증 증거](%LOCALAPPDATA%/discodex/evidence/ff275e98-6821-4868-a91c-c91df5b7c1e2/followup-verification.json)
+
+## 2026-11-18 — 첫 메시지 자동 세션과 진행 요약
+
+- 선택 세션이 없는 일반 메시지는 접수 프로젝트에 세션을 만들고 첫 입력을 보낸다. 대화별 잠금 뒤 선택을 다시 확인해 동시 첫 입력이 중복 세션을 만들지 않게 했다.
+- 진행 체크리스트를 자연어 안내와 App Server의 summary=concise reasoning summary로 바꿨다. raw reasoning·plan·commentary·도구 원문은 발신하지 않는다.
+- 최종 답변 첫 조각으로 진행 메시지를 수정한다. 수정 성공과 outbox 완료·메시지 고정을 한 DB 트랜잭션으로 기록하고, 수정 결과가 불확정이면 재발신하지 않는다. SQLite schema v2→v3 마이그레이션을 추가했다.
+
+## 2026-11-17 — 지정 DM 합성 왕복
+
+- 사용자가 지정한 DM에서 새 `/new` 세션에 합성 marker 요청을 보냈고, 실제 진행 메시지와 최종 marker 답변을 확인했다. 요청 상태는 `completed`; `client_user_message_id`를 실제 userMessage item/thread/turn과 대조했다. 프로젝트 경로는 중앙 `default_project_root`였다.
+- 중앙 운영 증거 폴더의 합성 TXT를 `/file`로 같은 DM에 전송했다. SQLite 전달 상태 `delivered`, 목적지 DM, 프로젝트 경로, Discord 첨부 message ID를 대조했고 UI에서 파일 marker를 확인했다. [왕복 증거](%LOCALAPPDATA%/discodex/evidence/1d686125-ea0a-4d75-8ece-e8fe16056f36/discord-live-test.json), [DB 상관관계](%LOCALAPPDATA%/discodex/evidence/1d686125-ea0a-4d75-8ece-e8fe16056f36/bridge-db-correlation.json)
+
+## 2026-11-17 — 대화별 프로젝트와 중앙 운영 데이터
+
+- 설정·SQLite·로그·캐시·진단·운영 증거의 루트를 `%LOCALAPPDATA%\discodex`로 옮기고 schema v3에 필수 절대 경로 `default_project_root`를 추가했다. `init`, `doctor`, `run`의 현재 디렉터리·`--project` 의존성을 제거했다. 기존 프로젝트의 `.discodex`는 이동·수정하지 않는다.
+- SQLite에 대화별 프로젝트·선택 세션·프로젝트 변경 번호를 저장한다. 요청과 파일은 접수 당시 프로젝트 경로를 보존한다. `/project set`·`reset` 권한, 미존재 경로의 10분 사용자 확인, stale 모달·중복·재시작 처리, 프로젝트별 세션 분리를 구현하고 결정적 검사를 추가했다.
+- 초회 전체 테스트에서 경로 표기 기대값과 테스트 파일 기록 대화 키 fixture 오류가 드러나 수정했다. 최종 Windows 검사 64개와 CLI 통합 검사 1개, fmt·check·Clippy가 통과했고 live 전용 8개는 기본 제외했다. Windows fast-release도 통과했다. `/use`에서 다른 프로젝트의 `thread/read.cwd`를 확인해 세션을 거절하고 기존 선택을 보존하는 mock 검사를 추가했다.
+- 중앙 설정을 새로 만들고 이전 프로젝트 설정에서 Discord 인증·허용 목록과 모델/추론 기본값을 복사했다. 이전 설정과 프로젝트 `.discodex`는 수정하지 않았다. 중앙 doctor의 App Server 검사 4개·Discord GET 1개가 통과했다.
+- 기존 PID `15440`을 중지하고 fast-release SHA-256 `75697f5047cf950a24b95c996cad7f02647c6465f45717a8814c3390a5e42f7a`로 PID `6912`를 시작했다. 로그에서 Discord Gateway, 전역 명령 7개, 기존 App Server 연결을 확인했다. 공유 daemon은 계속 실행 중이다. [운영 증거](%LOCALAPPDATA%/discodex/evidence/280a32ab-db42-4bee-b087-7b78fef82f4b/doctor.json)
+- 지정 테스트 채널/DM이 없어 실제 Discord 입력·파일 왕복은 수행하지 않았다.
+- 재점검에서 Windows 테스트 64개·CLI 통합 검사 1개, fmt, diff check가 통과했다. fast-release `doctor`를 프로젝트 밖 `C:\Windows\Temp`에서 실행해 중앙 설정과 진단 5개를 확인했고, 실행 중인 PID `6912`와 바이너리 해시도 일치했다. 계획이 요구하는 사용자 지정 테스트 대화 ID는 아직 없어 실제 왕복은 사용자 입력 대기다. [추가 doctor 증거](%LOCALAPPDATA%/discodex/evidence/280a32ab-db42-4bee-b087-7b78fef82f4b/doctor-outside-project.json), [검증 요약](%LOCALAPPDATA%/discodex/evidence/280a32ab-db42-4bee-b087-7b78fef82f4b/verification.json)
+
+## 2026-11-17 — 턴별 Discord 진행 메시지
+
+- 일반 메시지·`/new`·`/send`의 App Server 턴마다 진행 메시지 하나를 둔다. 이벤트 종류와 phase로 요청 검토·선택적 계획·도구 작업·답변 작성만 표시하며 본문·추론·commentary·도구 payload는 포함하지 않는다. steer와 재연결은 SQLite에 보관한 같은 Discord message ID를 사용한다.
+- `turn_progress_messages` 추가 테이블에 목적지·단계·전달 outcome·Discord 확인 상태를 저장한다. 생성 응답이 불확정이면 중복 생성을 막고, 확인된 메시지 수정은 재연결 후 동기화할 수 있다. 완료 표시는 terminal turn과 최종 outbox 전달을 모두 확인한 뒤 기록한다. 반응과 기존 결과 outbox는 유지한다.
+- Windows 테스트 54개, live 전용 8개 기본 제외, CLI 검사 1개, fmt·check·Clippy·`fast-release` 빌드가 통과했다. 실제 Discord 왕복은 새 진행 메시지에 대해 확인하지 않았으며, 이번 시험은 로컬 mock만 사용했다.
+- 검증한 `fast-release` 바이너리로 운영 브릿지를 교체했다. 이전 PID `8356`을 종료하고 PID `15440`을 시작했으며, Discord Gateway·전역 명령 6개 등록·기존 App Server 연결을 시작 로그에서 확인했다. 진행 메시지의 실제 Discord 왕복은 전용 테스트 대화가 지정되지 않아 실행하지 않았다. [운영 증거](../.discodex/evidence/5fe45bc5-8a61-4316-9b79-9f15c49857cb/bridge-progress-rollout.json)
+
+## 2026-11-17 — 상태 반응 전환 순서
+
+- 상태가 바뀔 때 이전 반응을 먼저 삭제하고 새 반응을 추가하도록 바꿨다. 이전 반응이 이미 없는 404는 정상으로 처리하며 다른 삭제 오류가 나면 새 반응을 추가하지 않는다.
+- Windows x64 release 빌드 후 기존 PID `6552`를 PID `8356`으로 교체했다. SHA-256은 `0AD66B21CE738576C5C8D239672D0BEEBEBD9F1E62FC38F7B872B580E9A2F4FD`이며, 시작 로그에서 Discord Gateway·전역 명령 6개·기존 App Server 연결을 확인했다. 실제 상태 반응 왕복은 실행하지 않았다. [운영 증거](../.discodex/evidence/00b359f8-907f-43dc-bcb5-be9ff5b40c7d/bridge-status-reaction-order-rollout.json).
+
+## 2026-11-17 — Discord 요청 상태 반응
+
+- 설치된 App Server `0.169.0` `ThreadItem` schema에 맞춰 일반 메시지 상태 반응을 구현했다: 👀 턴 진행, 🧠 도구 item 실행, ✍️ 답변 item 생성, ✔ 결과 전달 완료, ⚠️ 확인 필요, ❌ 실패·중단. 상태 전환 때 기존 반응을 먼저 삭제한 뒤 새 반응을 추가하고 주기적인 commentary 진행 메시지는 보내지 않는다.
+- 일반 메시지의 접수 확인 텍스트를 없앴다. `/new`·`/send` 모달은 성공 확인 ephemeral 응답을 지우고 최종 답변만 남긴다. slash/modal 입력은 원본 메시지에 반응을 달 수 없어 상태 반응은 일반 메시지 입력에 한정한다.
+- Windows x64 release 빌드를 성공시키고 기존 PID `4292`를 새 바이너리 SHA-256 `4234B5739709E16F7091F6C01B96BC09B829CDC351E91FA5362AE6597A5754AA`, PID `6552`로 교체했다. 시작 로그에서 Discord Gateway, 전역 명령 6개, App Server `0.169.0` 연결을 확인했다. 실제 Discord 메시지의 반응 왕복은 실행하지 않았다. [운영 증거](../.discodex/evidence/067ea9ca-ba71-49fd-a202-2101367e6c6b/bridge-status-reaction-rollout.json).
+
+## 2026-11-17 — 세션 제목 표시 수정
+
+- `/use`·`/send` 셀렉트가 모든 세션을 `제목 없음`으로 표시한 원인은 변환 코드가 존재하지 않는 `title` 필드를 읽은 것이었다. App Server `0.169.0`의 `thread/list` schema는 사용자 지정 제목을 `name`, 기본 미리보기를 `preview`로 정의한다.
+- 표시 제목은 `name` 우선, 빈 경우 `preview`, 둘 다 비면 `제목 없음`으로 처리하도록 수정했다. `cargo check --locked`와 Windows release 빌드가 통과했다. 전체 테스트는 실행하지 않았다.
+- 새 release PID `4292`에서 Gateway, 전역 명령 6개, App Server `0.169.0` 연결을 확인했다. SHA-256은 `466D92C27FD37E1F450EA61FC743A2D98153D34AF6BB2AC5925B3B8EE607F8A8`이다. Discord 모달에서 제목 표시를 직접 왕복 검증하지 않았다.
+
+## 2026-11-17 — Discord 입력 모달 UX
+
+- `/new`, `/use`, `/send`, `/file` 입력을 모달로 바꿨다. `/use`·`/send` 모달은 현재 프로젝트 세션을 최대 25개 셀렉트로 표시하며, 목록 밖 세션은 ID 보조 입력란을 제공한다. 첨부 입력은 일반 채팅 메시지를 현재 선택 세션에 보내는 흐름으로 둔다.
+- 모달 표시 응답은 Serenity 빌더 대신 Discord interaction callback API에 JSON을 직접 POST한다. 모달 제출의 선택값을 보존하려고 Serenity 0.12.5를 로컬 vendor 패치해 원본 component JSON을 파싱 결과와 함께 유지한다.
+- 세션 셀렉트는 사람이 알아볼 수 있도록 제목을 표시하고, ID는 선택값으로만 전달한다. 목록 밖 ID 입력은 보조 입력란에서만 받는다.
+- `cargo check`를 통과했다. Serenity 0.12.5에서 deprecated 항목 경고 3개가 나오며 Discord 왕복은 아직 확인하지 않았다.
+- 최소 지원 toolchain Rust 1.89.0에서도 `cargo +1.89.0 check --locked`가 통과했다. 모달 Discord 왕복은 지정 테스트 세션과 채널이 없어 검증하지 않았다.
+- 최신 Windows release 바이너리를 적용해 PID 17908을 실행했다. 시작 로그에서 Gateway 연결, 전역 명령 6개 등록, App Server 0.169.0 연결을 확인했다. 실행 파일 SHA-256은 `1B33590D97A2933DB4CBF7C7CCAA041772174273656C4BB7A2145171B298AE32`이다. 모달 `/use`·`/send` 실제 왕복은 아직 검증하지 않았다.
+- `/use`·`/send` 모달 진입 전에 매번 `thread/list` 전체를 기다리던 경로가 1.2초 제한을 넘길 수 있었다. 연결 시 조회한 세션을 캐시하고 모달에서 재사용하도록 바꿨으며, 오래된 캐시는 백그라운드 갱신하고 현재 대화의 기본 세션을 셀렉트 상단에 우선 표시한다. `cargo check --locked`가 통과했다.
+
+## 2026-11-17 — 세션별 모델·추론 깊이 명령 옵션
+
+- `/new`, `/use`, `/send`에 선택 `model`, `reasoning_effort` 항목을 추가했다. 옵션은 SQLite의 세션별 설정으로 저장되고 생략 시 기존 값이 유지된다. `default`는 프로젝트 설정 또는 daemon 기본값을 복원한다.
+- 새 턴은 세션 설정 → 프로젝트 설정 → daemon 기본값 순으로 모델/추론 깊이를 받는다. `/new` 첫 턴에는 바로 반영하고, 진행 중인 턴에 `/send`로 넣은 steer에는 적용하지 않는다. `/status`는 유효한 설정을 표시한다.
+- `cargo check --locked --target x86_64-pc-windows-msvc`와 Windows release build를 통과했다. 새 프로세스 PID 7116이 Discord에 연결하고 전역 명령 6개를 교체했다. 옵션 왕복은 사용자 검토를 위해 남겨 둔다. 실행 파일 SHA-256은 `3f836832436dca374c30c6199af56cc282214d5cb4ad8e5833082f9391521993`이다.
+
+## 2026-11-17 — 추론 깊이 설정 추가
+
+- `.discodex/config.toml`의 선택 항목 `app_server.reasoning_effort`를 추가했다. 빈 값은 기존 daemon/model 기본값을 사용하고, 값이 있으면 모델이 지원하는 `turn/start.effort`로 전달한다. 이미 진행 중인 턴의 steer에는 적용하지 않는다.
+- 현재 App Server `0.169.0` schema에서 `TurnStartParams.effort`가 모델별 non-empty 문자열로 정의됨을 확인했다. schema v2와 기존 설정은 필드 기본값으로 유지해 마이그레이션 없이 읽는다.
+- cargo check, release build와 read-only doctor를 통과했다. 전체 test suite는 반복하지 않았다. 최신 후보 SHA-256은 342298b9b9b85655eec0c3ae58475148a5f19873eadb2bae0c51c9aa140f9803, doctor 증거는 ../.discodex/evidence/e6c2c390-bcab-4026-b413-5c53e4c279b1/doctor.json이다. Discord GET와 App Server 검사 5개가 통과했다.
+
+## 2026-11-17 — Discord 왕복과 파일 ACK 복구
+
+- 사용자가 `.discodex/config.toml`에 token을 저장한 뒤 release 후보 doctor에서 App Server 4개와 Discord GET 1개가 통과했다. 수정 후보 doctor `3bb035fd-965c-477e-a840-b63d80c82e27`에서도 같은 검사가 통과했고 bot 인증·channel 권한·허용 DM 구성도 확인했다. 자격 증명은 로그·증거에 기록하지 않았다.
+- 허용 guild에서 `/new` 응답 marker를 확인했고 입력·item·turn·delivered outbox·Discord message ID가 일치했다. 이후 `/use`로 해당 세션을 선택한 뒤 보낸 `DISCODEX-USE-7392` 메시지도 완료되어 요청·item·turn·outbox ID를 대조했다.
+- `/send`에 합성 TXT·PNG를 첨부해 각각 입력 ID·turn ID·파일 형식/크기·응답 marker·Discord message ID가 연결됨을 확인했다. progress 메시지와 사용 중인 다른 Codex thread를 `blocked_busy`로 안전 차단한 결과도 기록했다. [증거](../.discodex/evidence/f312d206-e94e-4893-a9d6-622583bad751/discord-attachments-roundtrip.json)
+- `/file`의 `synthetic-test.txt` 첨부는 사용자 제공 화면에 표시됐다. interaction `1572043567323553882` 뒤 Discord 첨부는 보였지만 로컬 `delivered` ACK 저장에서 `database is locked`가 발생해 DB 행은 `sending`으로 남았다. 중복 전송은 하지 않았다. 수정 release로 재시작한 뒤 행은 `uncertain`으로 복구됐고 자동 전송되지 않았다. 매 연결마다 `journal_mode=WAL`을 적용하던 코드를 DB 초기화 시 한 번 적용하도록 바꾸고, 업로드 성공 후 ACK 저장이 실패하면 slash 응답이 업로드 실패로 오인시키지 않도록 고쳤다.
+- Windows 단위 검사 48개와 CLI 통합 검사 1개, `fmt`, Clippy가 통과했다. 전체 검사에서 steer 종료 경합 검사 한 차례가 실패했지만 해당 검사를 단독 재실행하고 전체 suite를 다시 실행한 결과 모두 통과했다. release SHA-256은 `2854509260e3f694b637936a3bb744b5612221be461d8d5dc09d611a123155d9`이다.
+- 사용자는 `/status`, `/sessions`, DM 시험도 실행했다고 보고했다. 로컬 DB에서 확인 가능한 입력은 지정 guild뿐이어서 DM 일반 메시지 및 slash 상호작용 결과는 미확인으로 남겼다. 페이지 경계 목록, 분할 답변, 실제 Gateway 입력 필터와 통제된 장애 주입도 미검증이다.
+
+## 2026-11-17 — 실제 steer 종료 경합 확인
+
+- App Server `0.169.0` 전용 합성 세션에서 BridgeService가 활성 turn 종료 직후 보낸 steer의 JSON-RPC 거절을 확인했다. thread 상태를 다시 읽고 대체 `turn/start`를 한 번 실행했으며, 실제 user item·turn ID·완료 답변이 원래 요청에 연결됐다. 허용 목록 밖 합성 목적지여서 Discord 발신은 차단됐다. [증거](../.discodex/evidence/6d6ace7e-4172-4470-a6a2-568e8bf58426/live-steer-end-race.json)
+- 별도 합성 세션에서 WebSocket reader의 실제 프레임 수신 순번을 기록했다. `turn/start` ACK 뒤 `turn/started`, `turn/steer` ACK 뒤 요청 user item 알림이 왔으며 입력 두 개의 item ID와 최종 답변을 확인했다. [증거](../.discodex/evidence/ddbfa70d-4d02-4876-9a0a-364f5ec839ed/live-ack-event-order.json)
+- 첫 시험에서 진행 알림도 저장된 요청 목적지의 허용 목록을 검사해야 함을 확인해 차단을 적용했다. Windows 테스트 48개, live test 8개 기본 제외, CLI 통합 검사 1개, fmt·Clippy가 통과했다. release 후보 SHA-256은 `f9723bc9e78069990f479ffd8cb1126e5019a23ddecc562fffdcbba168361edf`이며 [doctor 보고서](../.discodex/evidence/08873049-afda-404d-90ef-69d3ea940bc7/doctor.json)에서 App Server 검사 4개가 통과했다. Discord 왕복 검증은 미완료다. `.discodex/config.toml`의 token은 비어 있다.
+
+## 2026-11-17 — Discord 테스트 설정 재확인
+
+- 허용 channel/DM ID는 프로젝트 설정에 있으나 `.discodex/config.toml`의 `discord.token`은 빈 값이다. 사용자 확인 후 재검사했지만 Discord 인증·왕복은 시작할 수 없었다. token을 채팅으로 요청하거나 노출하지 않으며, 설정이 저장되면 doctor와 허용된 테스트 대화의 합성 왕복을 이어간다.
+- local Discord HTTP 200 뒤 outbox ACK 저장을 SQLite trigger로 실패시켰다. 재시작 분류는 `uncertain`으로 남고 재전송 대상이 생기지 않는 회귀 검사가 통과했다. 전체 Windows 테스트는 앞서 36개 통과했으며, 이 신규 테스트와 Clippy도 별도로 통과했다.
+- 기존 4xx mock을 두 조각 답변으로 바꿔 앞 조각 실패가 뒤 조각 전송을 막고 전체를 `failed`로 남기는 것을 확인했다. 발신 경계 테스트 3개와 Clippy가 통과했다.
+- 기본 세션을 바꾼 뒤에도 SQLite의 진행 중 요청은 원래 channel·작성자·conversation·turn 소유를 유지한다. 선택 변경과 귀속을 묶은 회귀 검사가 통과했다.
+- `daemon version` fixture가 `stopped` 상태와 미지원 버전을 거부하며, codex 실행 파일 부재와 새 세션 생성 ACK 유실도 검사했다. 새 세션 뒤 첫 turn이 거절돼도 생성된 세션 선택을 보존하며 자동 재생성하지 않고, 다른 Discord 대화가 소유한 활성 turn은 steer하지 않는다. turn 종료 시점의 steer가 `turnNotActive`로 거절되면 새 turn을 한 번만 시작한다. `turn/start` ACK 유실과 서버 accepted 뒤 SQLite turn binding 실패는 모두 `uncertain` 상태로 보존되고 재전송되지 않는다. RPC 의도 기록 실패 시 App Server write 경계를 호출하지 않는다. 당시 Windows 테스트 48개, CLI 통합 검사 1개, fmt·Clippy가 통과했다. 당시 release 후보 SHA-256은 `2c0670de3e91a1458c9ec7c93a5a5a7a797623d713dee0b0d86acdf17c2c200d`이며 [doctor 증거](../.discodex/evidence/238214ed-930e-4a34-af41-cdf27e8b2960/doctor.json)에서 App Server 검사 4개는 통과했다. Discord token이 비어 Discord 검사는 실패했다. 이후 결과는 위 새 항목을 따른다.
+
+## 2026-11-16 — release 후보 최종 점검
+
+- BridgeService 재생성 뒤 actual App Server에서 완료 turn의 client ID·item·answer를 복구해 local Discord mock으로 보내는 것을 확인했다. mock HTTP 500 뒤 outbox와 요청은 `uncertain`으로 남고 재전송되지 않았다. [증거](../.discodex/evidence/1b1e15c4-55ab-4ca4-8a65-4cf8631e3c14/bridge-restart-recovery.json). Discord command registration의 Serenity HTTP route/payload/401도 mock proxy로 검사했고, confirmed 4xx와 5xx delivery status를 구분하도록 고쳤다. 기본 Windows 테스트 36개와 CLI 통합 검사 1개, fmt·Clippy가 통과했다.
+- turn 완료 이벤트가 RPC 응답보다 먼저 저장된 상태에서 늦은 `bind_turn`이 완료 상태를 `running`으로 덮지 않도록 고쳤다. ACK 뒤 서버 상태를 확인해 경합 중 놓친 완료 결과를 회수한다. SQLite 회귀 테스트 1개가 통과했다.
+- late-turn-binding 경합 수정 후 새 release 후보를 빌드했다. [doctor 증거](../.discodex/evidence/04d40cb7-636b-4e82-b528-3c70ad55c4ae/doctor.json)는 App Server proxy·account/read·thread/list·공유 daemon 생존을 통과했다. 후보 SHA-256은 `4f90a30ad42e1a9e7161d735b5d6f7bfdeeb89ef28f87b009f551675da28ac6a`; Discord token이 비어 Discord 검사는 실패했다.
+- 이전 release 후보 SHA-256은 `3dd0460991093e014a744ae6e61c06345956b40a5fd762293499a964f6690800`이다. [doctor 증거](../.discodex/evidence/7e2b8f0e-8fff-4968-b1af-a25762ec80e3/doctor.json)에서 App Server `0.169.0` 검사와 proxy 종료 후 daemon 생존은 통과했다. Discord token이 비어 Discord 검사는 실행되지 않았다.
+- F 관문에서 합성 활성 turn 실행 중 연결을 닫고 재접속해 `inProgress` 상태와 완료 marker를 회수했다. [증거](../.discodex/evidence/17ce2c30-bf7a-4796-98be-a9ab6877ee34/active-turn-reconnect.json). 다른 cwd의 `--project`, Windows junction 차단, proxy가 stderr를 내고 handshake 전에 종료하는 경우도 검사했다. Windows 테스트 32개·CLI 통합 검사 1개·fmt·Clippy가 통과했다.
+- 앞선 release 후보 SHA-256은 `57a49c448d939964b2bfc944d9e28d41f65bc17ff6f4d2175f1e2624e91c1b1f`였다. `.discodex/evidence/10c4c362-66af-4beb-a7c2-26d3241a17d2/doctor.json`에서 App Server `0.169.0`의 proxy·계정·세션 검사와 proxy 종료 후 daemon 생존은 통과했다. Discord token이 설정 파일에서 비어 GET 검사는 실행되지 않았다.
+- 실제 proxy 프로세스만 종료한 뒤 EOF와 재접속을 확인했다. account/read·thread/list가 통과했고 daemon도 계속 실행됐다. 증거는 `.discodex/evidence/54a9ee3b-31e7-4ec9-8191-016f6b98924c/proxy-eof.json`이다. fake stderr drain과 handshake timeout 검사도 추가했다.
+
+- 코드 검토에서 활성 턴 조회의 응답 필드 오류와 재연결 중 outbox 중복 발신 가능성을 찾아 수정했다. 복구는 backend 검증 뒤 실행하고, 캐시 정리도 검증 뒤로 옮겼다. item 완료 이벤트가 늦게 도착해도 terminal turn의 결과를 다시 확인한다.
+- Discord callback 종료 drain(최대 20초)과 Windows junction을 포함한 reparse point 캐시 제외를 구현했다. 가짜 WebSocket에서 분할 프레임·peer close·RPC timeout과 notification/응답 순서, 숫자·문자열 ID, ping/pong을 확인했다. 동일 본문 입력 귀속, 프로젝트 루트 경로, 잠금, 명령·허용 목록·분할·멘션 설정, 캐시 외부 경로 차단·로컬 파일 준비, mock HTTP token redaction 검사를 추가했다. 테스트 30개와 Clippy가 통과했다. HTTP API base는 production에서 Discord v10을 고정하고 테스트에선 local mock으로 교체 가능하게 분리했다.
+- 이전 release 후보 doctor에서 App Server proxy·account/read·thread/list·proxy 종료 후 daemon 생존을 통과했다. Discord token이 비어 Discord GET은 실행되지 않았다. 당시 증거는 `.discodex/evidence/a8123caa-3ddf-47ee-a0c9-40a812ecad3b/doctor.json`이다. 최신 후보와 doctor는 위 기록을 따른다.
+- 실제 daemon `0.169.0`에서 합성 세션 `01a1e46d-01f1-7160-b24f-3686f26f4d20`의 첫 turn·맥락 유지·실제 steer를 확인했다. BridgeService `/new`의 SQLite `clientUserMessageId`·userMessage item·turn ID 일치도 별도 세션에서 검증했다. 기록은 `.discodex/evidence/0ac1eba3-0a8e-4c90-9474-194b36cc4cd5/live-session.json` 및 `.discodex/evidence/d09fbd76-7863-456b-b314-7f6d48d55b8c/live-bridge.json`이다. BridgeService 검증의 synthetic destination은 허용 목록 밖이어서 Discord 발신은 하지 않았다.
+- 지정 channel/DM ID는 프로젝트 설정에 저장되어 있으나 현재 프로젝트 `.discodex/config.toml`의 Discord token 값은 비어 있어 doctor가 GET 검사를 생략했다. 실제 Discord 검사는 이 프로젝트 설정을 채운 뒤 수행한다. 합성 입력에는 전용 App Server 세션을 사용한다.
+
+## 2026-11-16 — Rust App Server 브릿지로 소스 전환
+
+- `src/app_tools.rs`, `src/history.rs`와 기존 Desktop 백엔드 시험 스크립트·증거·텍스트 fixture를 제거했다. 도구 정책상 미디어 PNG fixture 하나는 남았다. 기존 Discord 명령·Gateway 흐름을 App Server bridge에 연결했다.
+- Rust CLI를 `init`, 읽기 전용 `doctor`, `run`으로 재구성했다. `.discodex/config.toml`과 SQLite 상태 저장, 네이티브 daemon 발견·공식 proxy WebSocket 연결, 요청 UUID와 실제 입력/턴 ID 추적 및 결과 outbox를 구현했다.
+ - 설정 예시를 schema v2로 바꾸고 README·요구사항을 구현/검증 상태에 맞췄다. Windows 테스트·lint·release 후보 빌드가 통과했다.
+ - 새 release 후보 doctor는 daemon `0.169.0`의 proxy·계정·프로젝트 세션 7개를 읽기 전용으로 확인하고 proxy 종료 후에도 daemon이 실행 중임을 확인했다. schema SHA-256과 후보 실행 파일 hash는 `.discodex/evidence/<run_id>/`에 기록한다.
+ - Discord token이 설정되지 않아 Discord GET 및 실제 입력·steer·파일 왕복·재시작 복구는 미검증이다. 이전 Desktop 시험 기록은 새 코드의 근거로 사용하지 않는다.
+
+## 2026-11-16 — App Server 대상으로 전환 계획 재작성
+
+- 사용자 지시에 따라 [GOAL.md](../GOAL.md)를 0바이트로 비우고 기존 프로젝트를 첫 커밋 `1dec49a`에 보존했다. 이 저장소의 Git 작성자는 연결된 GitHub 계정에서 확인해 로컬 설정에만 기록했다.
+- 구 Desktop 백엔드의 코드·계획·요구·실증 자료를 제거하고 App Server 백엔드를 새로 작성하기로 했다. 기존 Discord 전송·허용 목록·여섯 명령·파일 발신은 재사용한다.
+- 사용자가 로컬 데몬의 존재를 알려 주었다. 읽기 전용 `daemon version`으로 공유 데몬과 네이티브 패키지 `0.169.0`, 제어 소켓을 확인했다. 브릿지는 기존 데몬에 연결하며 daemon lifecycle을 관리하지 않는다.
+- 공식 proxy는 raw 바이트 터널이다. HTTP WebSocket Upgrade 뒤 RPC를 교환해야 한다. JSONL을 바로 보낸 최초 조사 시도는 잘못된 프레이밍이었고 데몬 장애로 해석하지 않는다.
+- 올바른 프레이밍으로 WebSocket·initialize/initialized·account/read·프로젝트 thread/list를 통과했다. 세션 생성·재개·작업 입력·Discord 발신은 수행하지 않았다. [읽기 전용 기록](../.discodex/evidence/planning-daemon-readonly.json)
+- 브릿지의 설정·DB·로그·캐시·운영 증거는 프로젝트의 `./.discodex`에 모은다. 기존 공유 데몬의 인증·원본 세션·패키지는 현재 저장소를 참조한다.
+- [새 구현 지시서](../GOAL.md)에 삭제 목록·Rust 모듈·WebSocket 연결·입력 식별자·같은 턴 steer·복구·운영 경로·단계별 관문을 작성했다. 현재 작업 범위는 기준 커밋과 새 계획 작성까지이며 소스 삭제·재작성은 아직 시작하지 않았다.
+## 2026-11-18 — 대화별 프로젝트·진행 응답 검증
+
+- 대화별 프로젝트/세션 분리, 세션 미선택 시 자동 세션 생성, App Server 요약 전달, 기존 진행 메시지 수정형 최종 답변을 구현했다. Windows 테스트 66개와 CLI 통합 검사 1개, fmt·Clippy, fast-release 빌드 및 읽기 전용 doctor가 통과했다.
+- 이번 재검증에서 Windows 테스트 66개와 CLI 통합 1개, fmt·Clippy, fast-release 빌드가 다시 통과했다. 새 바이너리 SHA-256은 `c4533c234dc345c03373f175d500ca6a88c7caf38c0bf2c0b33daf9e1523f19c`이다. 이 바이너리로 doctor는 실행하지 않았다. 중앙 설정 파일의 수정 시각이 토큰 노출보다 이전이어서 Discord 요청을 보내지 않았다.
+- DM의 `X` 왕복은 선택 세션이 이미 있던 상태에서 실행됐다. 진행 메시지를 최종 답변으로 수정한 것은 확인했지만, 자동 세션 경로의 증거로 쓰지 않는다. R2 요청도 선택 세션에서 진행됐고 브리지 중지 전 완료되지 않았다. 세션 미선택 동작은 미검증이다.
+- R2 진행 중 App Server 요약 텍스트가 오지 않아 일반 단계 안내만 표시됐다. 내부 추론 전문을 보내지 않으며, App Server가 제공하는 요약이 있을 때만 중간 요약으로 보여 준다.
+- 진단 과정에서 설정 파일 전체를 출력해 Discord 봇 토큰이 도구 출력에 노출됐다. 값은 이 기록에 복사하지 않았다. 실행 중인 브리지를 중지했으며, 사용자가 Developer Portal에서 토큰을 재생성하고 중앙 설정을 갱신한 뒤 실제 Discord 검증을 이어간다.
+- UI 입력 중 확인 문구가 중복되어 잘못된 사용자 메시지 한 건이 전송됐다. 메시지 ID는 `1572302999387115611`이며 합성 marker 결과에는 포함하지 않는다. 입력창의 미전송 초안은 지웠다.
+- [검증 증거](https://n-files.m00n.pro/AppData/Local/discodex/evidence/ff275e98-6821-4868-a91c-c91df5b7c1e2/followup-verification.json)는 Discord 왕복 상태를 `interrupted`, 세션 미선택 확인을 `not_verified`로 기록한다.

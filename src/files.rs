@@ -26,6 +26,7 @@ pub struct RemoteAttachment {
 
 #[derive(Clone, Debug)]
 pub struct CachedAttachment {
+    pub attachment_id: String,
     pub filename: String,
     pub path: PathBuf,
     pub content_type: Option<String>,
@@ -50,7 +51,7 @@ pub fn build_http_client() -> Result<Client> {
 pub async fn cache_attachments(
     client: &Client,
     cache_root: &Path,
-    message_id: u64,
+    request_uuid: &str,
     attachments: &[RemoteAttachment],
 ) -> Result<Vec<CachedAttachment>> {
     if attachments.is_empty() {
@@ -68,20 +69,43 @@ pub async fn cache_attachments(
             .filter(|size| *size <= MAX_TOTAL_ATTACHMENT_BYTES)
             .ok_or_else(|| anyhow!("attachments exceed the 50 MiB request limit"))
     })?;
+    Uuid::parse_str(request_uuid)
+        .map_err(|_| anyhow!("request attachment directory requires a UUID"))?;
+    match tokio::fs::symlink_metadata(cache_root).await {
+        Ok(metadata) if metadata.is_dir() && !is_link_or_reparse(&metadata) => {}
+        Ok(_) => bail!("attachment cache root is not a regular directory"),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            tokio::fs::create_dir_all(cache_root)
+                .await
+                .with_context(|| {
+                    format!("could not create attachment cache {}", cache_root.display())
+                })?;
+            let metadata = tokio::fs::symlink_metadata(cache_root).await?;
+            if !metadata.is_dir() || is_link_or_reparse(&metadata) {
+                bail!("attachment cache root is not a regular directory");
+            }
+        }
+        Err(error) => {
+            return Err(error).with_context(|| {
+                format!(
+                    "could not inspect attachment cache {}",
+                    cache_root.display()
+                )
+            });
+        }
+    }
     let cached_size = directory_size(cache_root).await?;
     if cached_size.saturating_add(total_size) > MAX_ATTACHMENT_CACHE_BYTES {
         bail!("the attachment cache has reached its 1 GiB limit");
     }
 
-    let request_dir = cache_root.join(message_id.to_string());
-    tokio::fs::create_dir_all(&request_dir)
-        .await
-        .with_context(|| {
-            format!(
-                "could not create request attachment cache {}",
-                request_dir.display()
-            )
-        })?;
+    let request_dir = cache_root.join(request_uuid);
+    tokio::fs::create_dir(&request_dir).await.with_context(|| {
+        format!(
+            "could not create request attachment cache {}",
+            request_dir.display()
+        )
+    })?;
     let root_metadata = tokio::fs::symlink_metadata(cache_root)
         .await
         .with_context(|| {
@@ -98,10 +122,10 @@ pub async fn cache_attachments(
                 request_dir.display()
             )
         })?;
-    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+    if is_link_or_reparse(&root_metadata) || !root_metadata.is_dir() {
         bail!("attachment cache root is not a regular directory");
     }
-    if request_metadata.file_type().is_symlink() || !request_metadata.is_dir() {
+    if is_link_or_reparse(&request_metadata) || !request_metadata.is_dir() {
         bail!("request attachment cache is not a regular directory");
     }
     let canonical_root = cache_root.canonicalize().with_context(|| {
@@ -159,7 +183,7 @@ pub async fn cleanup_expired_cached_paths(
                 cache_root.display()
             )
         })?;
-    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+    if is_link_or_reparse(&root_metadata) || !root_metadata.is_dir() {
         bail!("attachment cache root is not a regular directory");
     }
     let canonical_root = cache_root.canonicalize().with_context(|| {
@@ -179,7 +203,7 @@ pub async fn cleanup_expired_cached_paths(
             }
             Err(_) => continue,
         };
-        if metadata.file_type().is_symlink() || !metadata.is_file() {
+        if is_link_or_reparse(&metadata) || !metadata.is_file() {
             continue;
         }
         let canonical = match path.canonicalize() {
@@ -220,7 +244,7 @@ pub async fn cleanup_unreferenced_cached_paths(
                 cache_root.display()
             )
         })?;
-    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+    if is_link_or_reparse(&root_metadata) || !root_metadata.is_dir() {
         bail!("attachment cache root is not a regular directory");
     }
     let canonical_root = cache_root.canonicalize().with_context(|| {
@@ -261,7 +285,7 @@ pub async fn cleanup_unreferenced_cached_paths(
                     });
                 }
             };
-            if metadata.file_type().is_symlink() {
+            if is_link_or_reparse(&metadata) {
                 continue;
             }
             if metadata.is_dir() {
@@ -322,8 +346,24 @@ async fn cache_one(
         bail!("Discord CDN attachment exceeds the 25 MiB input limit");
     }
 
-    let safe_name = sanitize_filename(&attachment.filename);
-    let stored_name = format!("{}-{safe_name}", Uuid::new_v4().simple());
+    let file_uuid = Uuid::new_v4();
+    let attachment_id = file_uuid.to_string();
+    let extension = Path::new(&attachment.filename)
+        .extension()
+        .and_then(std::ffi::OsStr::to_str)
+        .map(|value| {
+            value
+                .chars()
+                .filter(|character| character.is_ascii_alphanumeric())
+                .take(10)
+                .collect::<String>()
+                .to_ascii_lowercase()
+        })
+        .filter(|value| !value.is_empty());
+    let stored_name = extension.map_or_else(
+        || file_uuid.simple().to_string(),
+        |extension| format!("{}.{extension}", file_uuid.simple()),
+    );
     let path = request_dir.join(stored_name);
     let mut file = tokio::fs::File::create(&path)
         .await
@@ -362,6 +402,7 @@ async fn cache_one(
     };
 
     Ok(CachedAttachment {
+        attachment_id,
         filename: attachment.filename.clone(),
         path,
         content_type: attachment.content_type.clone(),
@@ -378,6 +419,22 @@ fn is_discord_cdn_url(url: &Url) -> bool {
             url.host_str(),
             Some("cdn.discordapp.com" | "media.discordapp.net")
         )
+}
+
+fn is_link_or_reparse(metadata: &std::fs::Metadata) -> bool {
+    if metadata.file_type().is_symlink() {
+        return true;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x0400;
+        metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
 }
 
 fn sanitize_filename(value: &str) -> String {
@@ -449,7 +506,7 @@ async fn directory_size(root: &Path) -> Result<u64> {
     let root_metadata = tokio::fs::symlink_metadata(root)
         .await
         .with_context(|| format!("could not inspect attachment cache {}", root.display()))?;
-    if root_metadata.file_type().is_symlink() || !root_metadata.is_dir() {
+    if is_link_or_reparse(&root_metadata) || !root_metadata.is_dir() {
         bail!("attachment cache root is not a regular directory");
     }
     let mut pending = vec![root.to_path_buf()];
@@ -468,7 +525,7 @@ async fn directory_size(root: &Path) -> Result<u64> {
                 .with_context(|| {
                     format!("could not inspect cached item {}", entry.path().display())
                 })?;
-            if metadata.file_type().is_symlink() {
+            if is_link_or_reparse(&metadata) {
                 continue;
             }
             if metadata.is_dir() {
@@ -522,8 +579,8 @@ pub fn warn_cache_failure(error: &anyhow::Error) {
 #[cfg(test)]
 mod tests {
     use super::{
-        CachedAttachment, cleanup_unreferenced_cached_paths, compose_prompt, is_discord_cdn_url,
-        sanitize_content_type, sanitize_filename,
+        CachedAttachment, cleanup_expired_cached_paths, cleanup_unreferenced_cached_paths,
+        compose_prompt, is_discord_cdn_url, sanitize_content_type, sanitize_filename,
     };
     use std::fs;
     use uuid::Uuid;
@@ -550,6 +607,85 @@ mod tests {
         assert!(referenced.is_file());
         assert!(!orphaned.exists());
         fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[tokio::test]
+    async fn expired_cache_cleanup_never_removes_paths_outside_the_cache_root() {
+        let directory =
+            std::env::temp_dir().join(format!("discodex-cache-boundary-{}", Uuid::new_v4()));
+        let cache_root = directory.join("attachments");
+        let outside_file = directory.join("keep.txt");
+        fs::create_dir_all(&cache_root).expect("create cache root");
+        fs::write(&outside_file, "keep").expect("write outside file");
+
+        let cleaned = cleanup_expired_cached_paths(
+            &cache_root,
+            &[outside_file.to_string_lossy().into_owned()],
+        )
+        .await
+        .expect("clean expired cache paths");
+
+        assert!(cleaned.is_empty());
+        assert_eq!(
+            fs::read_to_string(&outside_file).expect("read outside file"),
+            "keep"
+        );
+        fs::remove_dir_all(directory).expect("remove test directory");
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn rejects_a_junction_used_as_the_cache_root() {
+        use super::cleanup_expired_cached_paths;
+        use std::process::Command;
+
+        let directory =
+            std::env::temp_dir().join(format!("discodex-cache-junction-{}", Uuid::new_v4()));
+        let target = directory.join("target");
+        let cache_root = directory.join("attachments");
+        fs::create_dir_all(&target).expect("create junction target");
+        let protected = target.join("keep.txt");
+        fs::write(&protected, "keep").expect("write protected file");
+
+        let status = Command::new("cmd.exe")
+            .args([
+                "/C",
+                "mklink",
+                "/J",
+                cache_root.to_str().expect("junction path is Unicode"),
+                target.to_str().expect("target path is Unicode"),
+            ])
+            .status()
+            .expect("create a temporary Windows junction");
+        assert!(
+            status.success(),
+            "mklink /J should create the cache junction"
+        );
+
+        let candidate = protected.to_string_lossy().into_owned();
+        let result = cleanup_expired_cached_paths(&cache_root, &[candidate]).await;
+        assert!(result.is_err(), "cache cleanup must reject a junction root");
+        assert_eq!(
+            fs::read_to_string(&protected).expect("read protected file"),
+            "keep"
+        );
+
+        fs::remove_dir(&cache_root).expect("remove temporary junction");
+        fs::remove_dir_all(directory).expect("remove temporary junction target");
+    }
+
+    #[tokio::test]
+    async fn prepares_existing_local_files_and_rejects_missing_files() {
+        let directory =
+            std::env::temp_dir().join(format!("discodex-file-prepare-{}", Uuid::new_v4()));
+        fs::create_dir_all(&directory).expect("create temporary file directory");
+        let existing = directory.join("result.txt");
+        let missing = directory.join("missing.txt");
+        fs::write(&existing, "synthetic file").expect("write synthetic file");
+
+        assert!(super::prepare_local_file(&existing).await.is_ok());
+        assert!(super::prepare_local_file(&missing).await.is_err());
+        fs::remove_dir_all(directory).expect("remove temporary file directory");
     }
 
     #[test]
@@ -584,6 +720,7 @@ mod tests {
             "image/pngeviltrue"
         );
         let attachment = CachedAttachment {
+            attachment_id: "test-attachment".to_owned(),
             filename: "../diagram.png".to_owned(),
             path: std::path::PathBuf::from("C:\\cache\\file.png"),
             content_type: Some("image/png".to_owned()),
@@ -616,10 +753,7 @@ mod tests {
         assert_eq!(relative, absolute);
         let relative_outside = requested_file_path(&project_root, "../private.txt");
         assert_eq!(relative_outside, project_root.join("../private.txt"));
-        let absolute_outside = requested_file_path(
-            &project_root,
-            &outside_file.to_string_lossy(),
-        );
+        let absolute_outside = requested_file_path(&project_root, &outside_file.to_string_lossy());
         assert_eq!(absolute_outside, outside_file);
         assert_eq!(
             requested_file_path(&project_root, "target"),
@@ -637,6 +771,7 @@ mod tests {
         let prompt = compose_prompt(
             "",
             &[CachedAttachment {
+                attachment_id: "test-attachment".to_owned(),
                 filename: "input.txt".to_owned(),
                 path: std::path::PathBuf::from("C:\\cache\\input.txt"),
                 content_type: Some("text/plain".to_owned()),
