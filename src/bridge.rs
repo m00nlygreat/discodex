@@ -1447,17 +1447,26 @@ impl BridgeService {
         preference_patch: ThreadPreferencePatch,
         expected_turn_id: Option<&str>,
     ) -> Result<()> {
-        let read = client.read_thread(thread_id).await?;
-        let thread = read.get("thread").unwrap_or(&read);
-        let cwd = thread
-            .get("cwd")
-            .and_then(Value::as_str)
-            .ok_or_else(|| anyhow!("thread/read response has no project path"))?;
         let project_root = Path::new(&request.project_root);
-        if !same_project_path(cwd, project_root) {
-            bail!("session does not belong to this project");
+        match client.read_thread(thread_id).await {
+            Ok(read) => {
+                let thread = read.get("thread").unwrap_or(&read);
+                let cwd = thread
+                    .get("cwd")
+                    .and_then(Value::as_str)
+                    .ok_or_else(|| anyhow!("thread/read response has no project path"))?;
+                if !same_project_path(cwd, project_root) {
+                    bail!("session does not belong to this project");
+                }
+            }
+            Err(error) if is_thread_not_loaded_error(&error) => {
+                if !client.thread_is_in_project(thread_id, project_root).await? {
+                    bail!("session does not belong to this project");
+                }
+            }
+            Err(error) => return Err(error),
         }
-        let _resume = self
+        let resume = self
             .tracked_call(
                 client,
                 Some(request.request_uuid.clone()),
@@ -1470,10 +1479,32 @@ impl BridgeService {
                     "sandbox":FULL_ACCESS_POLICY
                 }),
             )
-            .await?;
-        let resumed = client.read_thread(thread_id).await?;
-        let server_status = thread_status(resumed.get("thread").unwrap_or(&resumed))
-            .unwrap_or_else(|| "unknown".into());
+            .await;
+        let has_no_rollout = match resume {
+            Ok(_) => false,
+            Err(error) if is_unmaterialized_thread_error(&error) => {
+                tracing::info!(
+                    request_uuid=%request.request_uuid,
+                    "App Server thread has no rollout yet; continuing with its first user turn"
+                );
+                true
+            }
+            Err(error) => return Err(error),
+        };
+        let server_status = if has_no_rollout {
+            "idle".to_owned()
+        } else {
+            let resumed = client.read_thread(thread_id).await?;
+            let thread = resumed.get("thread").unwrap_or(&resumed);
+            let cwd = thread
+                .get("cwd")
+                .and_then(Value::as_str)
+                .ok_or_else(|| anyhow!("thread/read response has no project path"))?;
+            if !same_project_path(cwd, project_root) {
+                bail!("session does not belong to this project");
+            }
+            thread_status(thread).unwrap_or_else(|| "unknown".into())
+        };
         let local_active = self.store.active_turn(thread_id.to_owned()).await?;
         let actual_active = if server_status.eq_ignore_ascii_case("active")
             || server_status.eq_ignore_ascii_case("inProgress")
@@ -2399,30 +2430,49 @@ impl BridgeService {
             let Some(thread_id) = request.thread_id.as_deref() else {
                 continue;
             };
-            if !client
+            let belongs_to_project = match client
                 .thread_is_in_project(thread_id, Path::new(&request.project_root))
                 .await
-                .unwrap_or(false)
             {
-                let _ = self
-                    .store
-                    .mark_request(
-                        request.request_uuid,
-                        "needs_attention".into(),
-                        Some(
-                            "session no longer belongs to the project recorded for this request"
-                                .into(),
-                        ),
-                    )
+                Ok(belongs_to_project) => belongs_to_project,
+                Err(error) => {
+                    warn!(%error, request_uuid=%request.request_uuid, "could not verify session project during request recovery");
+                    continue;
+                }
+            };
+            if !belongs_to_project {
+                self.mark_recovery_needs_attention(
+                    &request,
+                    "Session is unavailable in the project recorded for this request. The input outcome is uncertain and was not resent automatically.",
+                )
                     .await;
                 continue;
             }
-            let _=self.tracked_call(client,Some(request.request_uuid.clone()),"thread/resume",json!({"threadId":thread_id,"cwd":request.project_root,"excludeTurns":true,"approvalPolicy":APPROVAL_POLICY,"sandbox":FULL_ACCESS_POLICY})).await;
+            if let Err(error) = self
+                .tracked_call(
+                    client,
+                    Some(request.request_uuid.clone()),
+                    "thread/resume",
+                    json!({"threadId":thread_id,"cwd":request.project_root,"excludeTurns":true,"approvalPolicy":APPROVAL_POLICY,"sandbox":FULL_ACCESS_POLICY}),
+                )
+                .await
+                && is_unmaterialized_thread_error(&error)
+            {
+                self.mark_unmaterialized_recovery_needs_attention(&request)
+                    .await;
+                continue;
+            }
             let turns = match self.list_turns(client, thread_id).await {
                 Ok(turns) => turns,
+                Err(error) if is_unmaterialized_thread_error(&error) => {
+                    self.mark_unmaterialized_recovery_needs_attention(&request)
+                        .await;
+                    continue;
+                }
                 Err(_) => continue,
             };
             let mut recovered = false;
+            let mut inspection_failed = false;
             for turn in turns {
                 let Some(turn_id) = extract_turn_id(&turn) else {
                     continue;
@@ -2437,7 +2487,10 @@ impl BridgeService {
                 let status = turn_status(&turn).unwrap_or_else(|| "unknown".into());
                 let items = match self.list_turn_items(client, thread_id, turn_id).await {
                     Ok(items) => items,
-                    Err(_) => continue,
+                    Err(_) => {
+                        inspection_failed = true;
+                        continue;
+                    }
                 };
                 for item in &items {
                     if item.get("clientId").and_then(Value::as_str)
@@ -2508,6 +2561,43 @@ impl BridgeService {
                     break;
                 }
             }
+            if !recovered && !inspection_failed {
+                self.mark_recovery_needs_attention(
+                    &request,
+                    "App Server history does not contain this request's input ID. The input outcome is uncertain and was not resent automatically.",
+                )
+                .await;
+            }
+        }
+    }
+
+    async fn mark_unmaterialized_recovery_needs_attention(&self, request: &RequestRecord) {
+        self.mark_recovery_needs_attention(
+            request,
+            "App Server has no materialized rollout for this session. The previous input outcome is uncertain and was not resent automatically.",
+        )
+        .await;
+    }
+
+    async fn mark_recovery_needs_attention(&self, request: &RequestRecord, reason: &str) {
+        if let Err(error) = self
+            .store
+            .mark_request(
+                request.request_uuid.clone(),
+                "needs_attention".into(),
+                Some(reason.to_owned()),
+            )
+            .await
+        {
+            warn!(%error, request_uuid=%request.request_uuid, "could not record unrecoverable App Server session state");
+            return;
+        }
+        warn!(
+            request_uuid=%request.request_uuid,
+            "request recovery stopped without resending; request needs attention"
+        );
+        if let Err(error) = self.sync_request_reaction(&request.discord_event_key).await {
+            tracing::debug!(%error, request_uuid=%request.request_uuid, "could not show recovery attention state");
         }
     }
 
@@ -4500,6 +4590,22 @@ fn is_definite_rejection(error: &anyhow::Error) -> bool {
         cause
             .downcast_ref::<RpcFailure>()
             .is_some_and(|failure| failure.code != -1)
+    })
+}
+
+fn is_unmaterialized_thread_error(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<RpcFailure>()
+            .is_some_and(RpcFailure::is_unmaterialized_thread)
+    })
+}
+
+fn is_thread_not_loaded_error(error: &anyhow::Error) -> bool {
+    error.chain().any(|cause| {
+        cause
+            .downcast_ref::<RpcFailure>()
+            .is_some_and(RpcFailure::is_thread_not_loaded)
     })
 }
 

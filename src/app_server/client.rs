@@ -17,6 +17,7 @@ use crate::config::AppConfig;
 
 const EVENT_QUEUE_CAPACITY: usize = 256;
 const RPC_QUEUE_CAPACITY: usize = 128;
+const MAX_RPC_ERROR_TEXT_CHARS: usize = 1024;
 
 #[derive(Clone, Debug)]
 pub struct AppServerEvent {
@@ -95,6 +96,19 @@ type PendingMap = HashMap<RpcId, oneshot::Sender<std::result::Result<Value, RpcF
 pub struct RpcFailure {
     pub code: i64,
     pub category: String,
+    message: String,
+}
+
+impl RpcFailure {
+    pub fn is_unmaterialized_thread(&self) -> bool {
+        self.code == -32600
+            && (self.message.contains("no rollout found for thread id")
+                || self.message.contains("not materialized yet"))
+    }
+
+    pub fn is_thread_not_loaded(&self) -> bool {
+        self.code == -32600 && self.message.starts_with("thread not loaded:")
+    }
 }
 
 impl std::fmt::Display for RpcFailure {
@@ -275,6 +289,38 @@ impl AppServerClient {
         let response = match timeout(self.shared.request_timeout, reply_rx).await {
             Ok(Ok(Ok(response))) => response,
             Ok(Ok(Err(failure))) => {
+                if method == "thread/resume" && failure.is_unmaterialized_thread() {
+                    tracing::info!(
+                        rpc_method = method,
+                        rpc_code = failure.code,
+                        rpc_category = %failure.category,
+                        rpc_message = %failure.message,
+                        "App Server thread has no materialized rollout yet"
+                    );
+                } else if method == "thread/read" && failure.is_thread_not_loaded() {
+                    tracing::info!(
+                        rpc_method = method,
+                        rpc_code = failure.code,
+                        rpc_category = %failure.category,
+                        rpc_message = %failure.message,
+                        "App Server thread is not loaded"
+                    );
+                } else if failure.category == "connection_closed" {
+                    tracing::warn!(
+                        rpc_method = method,
+                        rpc_category = %failure.category,
+                        rpc_message = %failure.message,
+                        "App Server RPC connection closed"
+                    );
+                } else {
+                    tracing::warn!(
+                        rpc_method = method,
+                        rpc_code = failure.code,
+                        rpc_category = %failure.category,
+                        rpc_message = %failure.message,
+                        "App Server RPC rejected"
+                    );
+                }
                 return Err(anyhow::Error::new(failure)
                     .context(format!("App Server RPC `{method}` failed")));
             }
@@ -383,7 +429,26 @@ impl AppServerClient {
         thread_id: &str,
         project_root: &std::path::Path,
     ) -> Result<bool> {
-        let result = self.read_thread(thread_id).await?;
+        let result = match self.read_thread(thread_id).await {
+            Ok(result) => result,
+            Err(error)
+                if error.chain().any(|cause| {
+                    cause
+                        .downcast_ref::<RpcFailure>()
+                        .is_some_and(RpcFailure::is_thread_not_loaded)
+                }) =>
+            {
+                let threads = self.list_threads(project_root).await?;
+                return Ok(threads.iter().any(|thread| {
+                    thread.get("id").and_then(Value::as_str) == Some(thread_id)
+                        && thread
+                            .get("cwd")
+                            .and_then(Value::as_str)
+                            .is_some_and(|cwd| crate::bridge::same_project_path(cwd, project_root))
+                }));
+            }
+            Err(error) => return Err(error),
+        };
         let thread = result.get("thread").unwrap_or(&result);
         let cwd = thread.get("cwd").and_then(Value::as_str);
         Ok(cwd.is_some_and(|cwd| crate::bridge::same_project_path(cwd, project_root)))
@@ -478,9 +543,18 @@ async fn reader_loop(
                                     .pointer("/data/codexErrorInfo")
                                     .and_then(Value::as_str)
                                     .or_else(|| error.pointer("/data/code").and_then(Value::as_str))
-                                    .unwrap_or("")
-                                    .to_owned();
-                                Err(RpcFailure { code, category })
+                                    .map(sanitize_rpc_error_text)
+                                    .unwrap_or_default();
+                                let message = error
+                                    .get("message")
+                                    .and_then(Value::as_str)
+                                    .map(sanitize_rpc_error_text)
+                                    .unwrap_or_else(|| "(no error message provided)".to_owned());
+                                Err(RpcFailure {
+                                    code,
+                                    category,
+                                    message,
+                                })
                             } else {
                                 Ok(value)
                             };
@@ -558,8 +632,25 @@ async fn fail_pending(shared: &Shared, _reason: &str) {
         let _ = sender.send(Err(RpcFailure {
             code: -1,
             category: "connection_closed".to_owned(),
+            message: "App Server connection closed".to_owned(),
         }));
     }
+}
+
+fn sanitize_rpc_error_text(value: &str) -> String {
+    let mut sanitized = String::new();
+    let mut characters = value.chars();
+    for character in characters.by_ref().take(MAX_RPC_ERROR_TEXT_CHARS) {
+        sanitized.push(if character.is_control() {
+            ' '
+        } else {
+            character
+        });
+    }
+    if characters.next().is_some() {
+        sanitized.push('…');
+    }
+    sanitized.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 #[cfg(test)]

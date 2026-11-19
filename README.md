@@ -30,4 +30,8 @@ SQLite schema v6는 턴별 답변·작업 스레드 연결, 실제 입력 채널
 
 ## 검증과 사용 가능 상태
 
-2026-11-18 현재 소스의 Windows fmt·check·Clippy와 전체 binary test(88개 통과, live 전용 8개 제외), `fast-release` 빌드가 통과했습니다. mock Discord multipart 요청에서 Markdown 파일이 스레드 응답에만 포함되는 것을 검증했으며, 실제 Discord 자동 첨부 왕복은 아직 하지 않았습니다. 현재 설치된 바이너리는 `target/x86_64-pc-windows-msvc/fast-release/discodex.exe`이며 SHA-256은 `38E053BD6361798751D4959D7568C699BABBA20E0AE50B648219BA6A340E68DF`입니다. 브릿지 PID `18764`와 자식 proxy PID `10692`가 실행 중입니다. 이전 바이너리 백업은 `target/bridge-backup-20261118/discodex-before-markdown-attachment.exe`입니다. 이번 교체에서는 App Server daemon을 변경하지 않았습니다.
+2026-11-18 당시 소스의 Windows fmt·check·Clippy와 전체 binary test(88개 통과, live 전용 8개 제외), `fast-release` 빌드가 통과했습니다. mock Discord multipart 요청에서 Markdown 파일이 스레드 응답에만 포함되는 것을 검증했으며, 실제 Discord 자동 첨부 왕복은 아직 하지 않았습니다. 당시 바이너리 SHA-256은 `38E053BD6361798751D4959D7568C699BABBA20E0AE50B648219BA6A340E68DF`였습니다.
+
+2026-11-19 App Server RPC 거절의 `error.message`를 제어 문자 정리 및 1,024자 제한 후 중앙 일별 로그에 저장합니다. 전체 RPC 프레임·params와 사용자 본문은 기록하지 않으며 상세 오류는 Discord에 보내지 않습니다. 초기 배포 로그에서 빈 rollout 오류를 확인한 뒤 세션 재개·복구 처리를 추가했습니다. `thread/read`의 not-loaded 응답은 프로젝트 한정 `thread/list`로 확인하고, 빈 세션의 resume 거절은 첫 turn을 막지 않습니다. 불확정 복구 요청은 `needs_attention`에 남기고 자동 재전송하지 않습니다.
+
+최종 Windows fmt·check·Clippy와 fast-release 빌드, App Server 0.169.0 및 Discord GET doctor 검사가 통과했습니다. binary 테스트와 실제 Discord 입력 왕복은 실행하지 않았습니다. 현재 바이너리 SHA-256은 `0BCCF8DA829E42BD6B57502884D3EF96F1E2FBA36A3454AA14A889B634767BB7`, PID `14096`, proxy PID `7116`입니다. 중간 배포가 잘못 분류했던 세 복구 요청은 재확인 후 `needs_attention`으로 남겼고 자동 재전송하지 않았습니다. [로그·최종 배포 증거](https://n-files.m00n.pro/AppData/Local/discodex/logs/discodex.log.2026-11-19) · [증거 JSON](https://n-files.m00n.pro/AppData/Local/discodex/evidence/thread-recovery-fix-rollout-2026-11-19.json)

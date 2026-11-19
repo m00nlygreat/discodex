@@ -214,3 +214,18 @@ usage: "중요한 결정, 새 사실, 범위 변경, 설계 방향 변경이 생
 - 진단 과정에서 설정 파일 전체를 출력해 Discord 봇 토큰이 도구 출력에 노출됐다. 값은 이 기록에 복사하지 않았다. 실행 중인 브리지를 중지했으며, 사용자가 Developer Portal에서 토큰을 재생성하고 중앙 설정을 갱신한 뒤 실제 Discord 검증을 이어간다.
 - UI 입력 중 확인 문구가 중복되어 잘못된 사용자 메시지 한 건이 전송됐다. 메시지 ID는 `1572302999387115611`이며 합성 marker 결과에는 포함하지 않는다. 입력창의 미전송 초안은 지웠다.
 - [검증 증거](https://n-files.m00n.pro/AppData/Local/discodex/evidence/ff275e98-6821-4868-a91c-c91df5b7c1e2/followup-verification.json)는 Discord 왕복 상태를 `interrupted`, 세션 미선택 확인을 `not_verified`로 기록한다.
+
+## 2026-11-19 — App Server RPC 오류 상세 로그
+
+- JSON-RPC 오류의 method·code·분류와 `error.message`를 중앙 일별 로그에 저장하도록 변경했다. 메시지는 제어 문자를 정리하고 1,024자로 제한한다. 전체 RPC·params·사용자 본문은 기록하지 않고 Discord에는 상세 오류를 노출하지 않는다.
+- Windows fmt·check·Clippy와 fast-release 빌드가 통과했다. 바이너리 테스트는 실행하지 않았다. 후보 doctor의 App Server `0.169.0`, 계정·세션 조회, 공유 daemon 생존, Discord GET 검사가 통과했다.
+- 실행 중 브릿지를 PID `18764`에서 `16072`로 교체했다. 새 SHA-256은 `8E41016AF1F0DF38E66105506F9910877F722D8714CC7F4C2D948CD9A964FD7A`, proxy PID는 `4508`이다. 이전 실행 파일을 `target/bridge-backup-20261119/discodex-before-rpc-error-logging.exe`에 보존했다. 공유 App Server daemon은 변경하지 않았다.
+- 시작 복구 중 App Server가 일부 `thread/resume` 요청에 `no rollout found for thread id`, `thread/turns/list` 요청에 첫 사용자 메시지 전에는 아직 materialized되지 않았다고 응답했다. 새 로그에서 두 응답이 확인됐다. 이는 RPC/세션 상태 응답으로 네트워크 timeout이 아니다. [배포 증거](https://n-files.m00n.pro/AppData/Local/discodex/evidence/rpc-error-logging-rollout-2026-11-19.json)
+
+## 2026-11-19 — 세션 재개와 복구 처리 수정
+
+- 빈 세션의 `thread/resume`이 `no rollout found`로 거절되면 `thread/read`를 다시 요구하지 않고 첫 `turn/start`를 진행하도록 했다. `thread/read`의 `thread not loaded`는 프로젝트 한정 `thread/list`로 소속을 확인한 후 재개한다.
+- 재시작 복구에서 입력 ID를 찾지 못하거나 세션이 프로젝트 목록에 없으면 `needs_attention`으로 남기고 자동 재전송하지 않는다. 일시적인 project/read API 오류는 요청 상태를 변경하지 않는다.
+- 중간 배포가 `thread/read` 오류를 프로젝트 불일치로 잘못 취급해 상태를 바꾼 3건을 정확한 오류·시각 조건으로 `uncertain` 복원한 뒤 새 코드로 재확인했다. 현재 기록된 프로젝트에서 세션을 찾을 수 없어 세 건 모두 `needs_attention`이며 입력은 재전송하지 않았다.
+- Windows fmt·check·Clippy, fast-release 빌드, App Server `0.169.0`·계정·세션 조회·공유 daemon 생존·Discord GET doctor 검사가 통과했다. binary 테스트와 실제 Discord 입력 왕복은 하지 않았다.
+- 최종 브릿지는 SHA-256 `0BCCF8DA829E42BD6B57502884D3EF96F1E2FBA36A3454AA14A889B634767BB7`, PID `14096`, proxy PID `7116`으로 실행 중이다. 앞선 실행 파일은 `target/bridge-backup-20261119/discodex-before-final-rpc-log-fix.exe`에 보관했다. [최종 배포 증거](https://n-files.m00n.pro/AppData/Local/discodex/evidence/thread-recovery-fix-rollout-2026-11-19.json)

@@ -137,7 +137,7 @@ Rust 구현은 `tokio::process`와 비동기 I/O를 사용한다. proxy의 stdou
 - writer는 직렬화한다. 요청을 pending map에 등록하고 필요한 DB 기록을 확정한 뒤 전송한다. RPC 응답을 기다리는 mutex가 reader를 막지 않게 한다.
 - RPC ID는 연결 세대 안에서 유일하게 만든다. 이전 연결의 늦은 응답을 새 연결의 요청으로 처리하지 않는다.
 - 이벤트 처리 큐는 크기를 제한한다. 포화 시 완료·실패 이벤트를 조용히 버리지 않는다. 상태 재동기화가 필요함을 기록하고 연결을 복구한 뒤 공식 이력 API로 보충한다.
-- 알 수 없는 notification은 메서드명만 진단하고 무시할 수 있다. 필수 응답 필드가 없거나 잘못된 프레임이면 연결을 실패 처리한다. 사용자 본문이나 서버 원문 전체를 진단 로그로 출력하지 않는다.
+- 알 수 없는 notification은 메서드명만 진단하고 무시할 수 있다. 필수 응답 필드가 없거나 잘못된 프레임이면 연결을 실패 처리한다. App Server JSON-RPC 오류 응답은 RPC method·code·분류와 제어 문자를 정리하고 1,024자로 제한한 `error.message`를 중앙 일별 로그에 남긴다. 연결 종료는 서버 거절과 별도 기록한다. 사용자 본문·전체 RPC 프레임·params는 로그에 쓰지 않고 상세 오류를 Discord 응답에 노출하지 않는다.
 
 ### 5.3 사용할 API와 이벤트
 
@@ -146,7 +146,7 @@ Rust 구현은 `tokio::process`와 비동기 I/O를 사용한다. proxy의 stdou
 | 연결·계정 확인 | `initialize`, `initialized`, `account/read` | 계정 확인은 `refreshToken=false`. 인증·토큰 갱신 UI를 구현하지 않는다. |
 | 세션 목록 | `thread/list` | `cwd`, `archived=false`, 현재 계정, interactive source를 지정한다. cursor를 따라 읽으며 사용자 페이지는 15개씩 표시한다. |
 | 소속·상태 확인 | `thread/read` | 전체 이력을 요구하지 않고 프로젝트 cwd와 runtime 상태를 확인한다. |
-| 기존 세션 재개 | `thread/resume` | `threadId`, `excludeTurns=true`, 프로젝트 cwd와 세션별 정책을 전달한다. |
+| 기존 세션 재개 | `thread/resume` | `threadId`, `excludeTurns=true`, 프로젝트 cwd와 세션별 정책을 전달한다. `thread/read`가 `thread not loaded`를 반환하면 프로젝트 한정 `thread/list`로 소속을 확인한 뒤 재개한다. 빈 세션의 `no rollout found`는 첫 `turn/start` 전에 재개를 생략한다. |
 | 새 세션·제목 | `thread/start`, `thread/name/set` | 프로젝트 cwd·영속 세션·정책을 지정한다. 세션 ID를 먼저 저장하고 제목 설정과 첫 입력을 분리한다. 세션별 모델 옵션 또는 `app_server.model`을 지정한다. |
 | 새 턴 입력 | `turn/start` | `threadId`, `input`, 저장된 `clientUserMessageId`를 전달한다. 세션별 모델/추론 깊이가 봇 전체 설정을 덮고, 봇 전체 설정이 daemon 기본값을 덮는다. |
 | 같은 턴 추가 입력 | `turn/steer` | `threadId`, `expectedTurnId`, `input`, `clientUserMessageId`를 전달한다. 응답 `turnId`가 예상 턴과 같은지 확인한다. |
@@ -264,6 +264,8 @@ backend 식별자는 설정한 daemon home과 정규화한 제어 소켓에 묶�
 | Discord 발신 | `pending → sending → delivered`. 확정 4xx·로컬 준비 오류는 `failed`, ACK 유실·통신 단절·모호한 서버 오류는 `uncertain`. outbox는 원래 목적지와 게시 channel을 각각 고정한다. |
 | 진행 업데이트 발신 | `pending → sending → delivered`. guild 첫 commentary는 채널 답변 메시지를 만들고 작업 스레드를 열며, 각 commentary는 스레드에 순서대로 게시한다. 재시작 시 이미 `sending`이던 생성·게시·수정은 `uncertain`으로 바꿔 재시도하지 않는다. pending만 저장된 원래 목적지·허용 목록·턴 소유권을 확인한 뒤 발신한다. |
 
+미완료 요청의 `thread/read`가 `thread not loaded`로 거절되면 같은 프로젝트의 `thread/list`에서 세션을 확인한다. 빈 rollout에서 이미 접수됐을 수 있는 입력이나 이력에서 `clientUserMessageId`를 찾지 못한 입력은 `needs_attention`으로 남기고 자동 재전송하지 않는다. 일시적인 API 오류는 요청 상태를 바꾸지 않는다.
+
 DB 저장 실패 시 외부 쓰기를 시작하지 않는다. App Server가 접수한 뒤 저장에 실패하면 해당 세션의 새 전송을 막고 원래 대화에 한 번 알린 뒤 저장·이력 동기화를 재시도한다. 저장 오류 때문에 같은 입력이나 파일을 다시 보내지 않는다.
 
 ### 7.3 재연결과 재시작
@@ -272,8 +274,8 @@ DB 저장 실패 시 외부 쓰기를 시작하지 않는다. App Server가 접�
 2. 복구 중 새 작업 입력은 연결 상태 안내와 함께 거절한다. 영속 대기열에 이미 접수된 요청은 복구가 완료된 후에만 처리한다. `/status`와 로컬 상태 확인은 계속 제공한다.
 3. 1·2·4·8·15·30초 backoff와 작은 jitter로 재접속한다. 한 번에 reconnect 작업 하나만 실행한다.
 4. 데몬의 현재 버전·소켓을 다시 발견하고 WebSocket·RPC handshake를 새로 한다. 버전이 바뀌면 호환 검사를 먼저 수행한다.
-5. 현재 허용 목록·프로젝트·backend를 재확인한 뒤 미완료 요청이 있는 세션만 API로 재개·조회한다. 활성 턴과 userMessage `clientId`를 찾아 저장된 요청과 대조한다.
-6. 이벤트 공백은 turn/item pagination으로 보충한다. 이미 저장·발신한 item과 outbox 조각을 중복 처리하지 않는다. 해당 입력을 찾지 못해도 쓰기를 자동 재시도하지 않는다.
+5. 현재 허용 목록·프로젝트·backend를 재확인한 뒤 미완료 요청이 있는 세션만 API로 재개·조회한다. `thread/read`에서 세션이 메모리에 적재되지 않았으면 프로젝트 한정 `thread/list`로 소속을 확인한다. 활성 턴과 userMessage `clientId`를 찾아 저장된 요청과 대조한다.
+6. 이벤트 공백은 turn/item pagination으로 보충한다. 이미 저장·발신한 item과 outbox 조각을 중복 처리하지 않는다. 재개 가능한 세션 이력에서 입력 ID를 찾지 못하거나 rollout이 없는 불확정 요청은 `needs_attention`으로 남기며 자동 재전송하지 않는다.
 7. 미시작 outbox는 목적지가 여전히 허용된 경우 순서대로 발신한다. 시작한 발신의 결과가 모호한 항목은 `/status`에 확인 필요로 남기며 자동 재발신하지 않는다.
 8. 소유권은 영속 미완료 턴에서 복원한다. 재시작 뒤 기본 세션이나 현재 채널 선택으로 기존 요청의 목적지를 다시 정하지 않는다.
 9. `progress_updates`, 작업 스레드 연결, 최종 outbox를 각각 복구한다. 정확한 source item/part의 이미 게시된 commentary는 다시 적용하지 않는다. Discord 스레드가 불확정이면 부모 답변 message ID로 조회해 안전한 연결만 복구한다. `clientUserMessageId`와 실제 item/turn을 대조해 입력이 이미 시작됐는지 확인하며 불확정 입력·게시를 다시 보내지 않는다.
@@ -470,6 +472,10 @@ shutdown_drain_seconds = 20
 - [ ] 자동 Markdown 첨부의 실제 Discord 왕복은 아직 수행하지 않았다. 사용자가 지정한 테스트 세션과 channel/DM이 확인되면 합성 Markdown 파일로 검증한다.
 
 2026-11-18 최신 소스의 Windows fmt·check·Clippy와 전체 binary test(88 passed, live 전용 8개 제외)를 확인했다. `cargo build --profile fast-release --locked --target x86_64-pc-windows-msvc --target-dir target/markdown-attachment-stage-20261118`로 빌드한 바이너리를 정식 경로 `target/x86_64-pc-windows-msvc/fast-release/discodex.exe`에 설치했다. SHA-256은 `38E053BD6361798751D4959D7568C699BABBA20E0AE50B648219BA6A340E68DF`, 실행 PID는 `18764`, 자식 proxy PID는 `10692`다. 이전 바이너리는 `target/bridge-backup-20261118/discodex-before-markdown-attachment.exe`에 보존했다. App Server daemon은 이번 작업에서 변경하지 않았다. mock multipart 검사는 통과했지만 자동 Markdown 첨부의 실제 Discord 왕복은 아직 확인하지 않았다. [배포 증거](%LOCALAPPDATA%/discodex/evidence/markdown-attachment-bridge-rollout-2026-11-18.json)
+
+2026-11-19 첫 로깅 배포는 App Server JSON-RPC 오류 응답의 `error.message`를 최대 1,024자의 정제된 진단 필드로 중앙 로그에 저장하도록 바꿨다. 상세 내용은 Discord 사용자 응답에 넣지 않는다. Windows `cargo check`, `cargo clippy --all-targets -D warnings`, fmt와 fast-release 빌드를 통과했고 binary 테스트는 실행하지 않았다. 후보 doctor의 App Server 0.169.0, 계정·세션 조회, 공유 daemon 생존, Discord GET이 통과했다. 첫 바이너리 SHA-256은 `8E41016AF1F0DF38E66105506F9910877F722D8714CC7F4C2D948CD9A964FD7A`, PID `16072`, proxy PID `4508`이었으며 이후 복구 수정 배포로 대체했다. 시작 로그에서 `no rollout found for thread id`와 첫 user message 전 `thread/turns/list`를 사용할 수 없다는 서버 응답을 확인했다. [초기 배포 증거](%LOCALAPPDATA%/discodex/evidence/rpc-error-logging-rollout-2026-11-19.json)
+
+2026-11-19 후속 수정은 `thread/read`의 `thread not loaded`를 프로젝트 한정 `thread/list`로 확인하고, 빈 세션의 `thread/resume` 거절 뒤 첫 `turn/start`를 진행하도록 했다. 재시작 복구는 세션·입력 ID를 확인할 수 없는 불확정 요청을 `needs_attention`으로 남기며 재전송하지 않는다. 중간 배포가 잘못 `session no longer belongs`로 분류했던 3건은 `uncertain`으로 복구해 새 경로로 재확인했고, 현재 프로젝트 목록에서 찾을 수 없어 `needs_attention`으로 남았다. Windows fmt·check·Clippy와 fast-release 빌드가 통과했고 doctor 검사도 통과했다. binary 테스트 및 실제 Discord 입력 왕복은 하지 않았다. 최종 SHA-256 `0BCCF8DA829E42BD6B57502884D3EF96F1E2FBA36A3454AA14A889B634767BB7`, PID `14096`, proxy PID `7116`으로 실행 중이며 이전 실행 파일은 `target/bridge-backup-20261119/discodex-before-final-rpc-log-fix.exe`에 보관했다. [최종 배포 증거](%LOCALAPPDATA%/discodex/evidence/thread-recovery-fix-rollout-2026-11-19.json)
 
 ## 10. 최종 완료 기준
 
